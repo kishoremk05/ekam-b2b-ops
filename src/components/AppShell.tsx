@@ -198,10 +198,6 @@ export const AppShell: React.FC = () => {
             );
           })}
         </nav>
-
-        <div className="border-t border-[var(--line)] px-3.5 py-3 text-[11.5px] text-[var(--mut)]">
-          Connected to Supabase Auth &amp; RLS
-        </div>
       </aside>
 
       {/* Main Content */}
