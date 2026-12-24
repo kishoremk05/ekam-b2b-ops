@@ -4,7 +4,6 @@ import {
   AlertTriangle,
   Bell,
   BookOpen,
-  Check,
   ChevronDown,
   ClipboardList,
   FileText,
@@ -12,6 +11,7 @@ import {
   Home,
   IndianRupee,
   Layers,
+  LogOut,
   Menu,
   MessageCircle,
   Moon,
@@ -34,7 +34,7 @@ import {
 import { useAuth } from '../app/AuthContext';
 import { getInitials } from '../lib/formatters';
 import { ROLES_META } from '../lib/permissions';
-import type { AppRole, PermissionKey } from '../types/erp';
+import type { PermissionKey } from '../types/erp';
 
 interface NavItem {
   to: string;
@@ -97,9 +97,9 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
 ];
 
 export const AppShell: React.FC = () => {
-  const { user, role, theme, toggleTheme, switchDemoRole, can, isDemoMode } = useAuth();
+  const { user, role, theme, toggleTheme, signOut, can } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [roleMenuOpen, setRoleMenuOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [search, setSearch] = useState('');
 
   return (
@@ -203,7 +203,7 @@ export const AppShell: React.FC = () => {
         </nav>
 
         <div className="border-t border-[var(--line)] px-3.5 py-3 text-[11.5px] text-[var(--mut)]">
-          {isDemoMode ? 'Demo mode (Supabase not linked)' : 'Connected to Supabase'}
+          Connected to Supabase Auth &amp; RLS
         </div>
       </aside>
 
@@ -240,10 +240,10 @@ export const AppShell: React.FC = () => {
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
 
-            {/* Role Switcher */}
+            {/* Signed-in User Menu */}
             <div className="relative">
               <button
-                onClick={() => setRoleMenuOpen((o) => !o)}
+                onClick={() => setUserMenuOpen((o) => !o)}
                 className="flex h-9 items-center gap-2 rounded-[10px] border border-[var(--line)] bg-[var(--card)] pr-2.5 pl-1.5 text-[13px] hover:border-[var(--line2)]"
               >
                 <span
@@ -259,37 +259,32 @@ export const AppShell: React.FC = () => {
                 <ChevronDown className="h-3.5 w-3.5 text-[var(--mut)]" />
               </button>
 
-              {roleMenuOpen && (
+              {userMenuOpen && (
                 <>
                   <div
                     className="fixed inset-0 z-40"
-                    onClick={() => setRoleMenuOpen(false)}
+                    onClick={() => setUserMenuOpen(false)}
                   />
-                  <div className="absolute right-0 top-11 z-50 w-[340px] overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--card)] shadow-xl">
-                    <div className="border-b border-[var(--line)] px-3.5 py-2.5">
-                      <div className="text-[13px] font-semibold">View app as role</div>
-                      <div className="text-[11.5px] text-[var(--mut)]">
-                        Each role enforces different visibility &amp; city filters.
+                  <div className="absolute right-0 top-11 z-50 w-[300px] overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--card)] shadow-xl">
+                    <div className="border-b border-[var(--line)] px-3.5 py-3">
+                      <div className="text-[13px] font-semibold">{user.name}</div>
+                      <div className="text-[11.5px] font-semibold text-[var(--pri)]">
+                        {ROLES_META[role].name}
+                      </div>
+                      <div className="mt-1 text-[11.5px] text-[var(--mut)]">
+                        {ROLES_META[role].desc}
                       </div>
                     </div>
-                    <div className="max-h-[380px] overflow-y-auto">
-                      {(Object.keys(ROLES_META) as AppRole[]).map((r) => (
-                        <button
-                          key={r}
-                          onClick={() => {
-                            switchDemoRole(r);
-                            setRoleMenuOpen(false);
-                          }}
-                          className="flex w-full items-start gap-2.5 border-b border-[var(--line)] px-3.5 py-2.5 text-left last:border-b-0 hover:bg-[var(--bg2)]"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="text-[13px] font-semibold">{ROLES_META[r].name}</div>
-                            <div className="text-[11.5px] text-[var(--mut)]">{ROLES_META[r].desc}</div>
-                          </div>
-                          {role === r && <Check className="mt-1 h-4 w-4 shrink-0 text-[var(--pis)]" />}
-                        </button>
-                      ))}
-                    </div>
+                    <button
+                      onClick={() => {
+                        setUserMenuOpen(false);
+                        void signOut();
+                      }}
+                      className="flex w-full items-center gap-2 px-3.5 py-2.5 text-left text-[13px] font-semibold text-[var(--rose)] hover:bg-[var(--rose-50)]"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      Sign out
+                    </button>
                   </div>
                 </>
               )}

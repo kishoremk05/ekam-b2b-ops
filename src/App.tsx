@@ -1,8 +1,9 @@
 import { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { AuthProvider } from './app/AuthContext';
+import { AuthProvider, useAuth } from './app/AuthContext';
 import { AppShell } from './components/AppShell';
+import { AuthPage } from './features/auth/AuthPage';
 import { ErpProvider } from './lib/erpStore';
 
 const TodayPage = lazy(() =>
@@ -113,6 +114,21 @@ function PageFallback() {
   );
 }
 
+function RequireAuth() {
+  const { isAuthenticated, isLoading } = useAuth();
+  if (isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[var(--bg)] text-xs font-semibold text-[var(--mut)]">
+        Checking session...
+      </div>
+    );
+  }
+  if (!isAuthenticated) {
+    return <AuthPage />;
+  }
+  return <AppShell />;
+}
+
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -126,7 +142,7 @@ export function App() {
                 {/* Bilingual mobile-first Floor App */}
                 <Route path="/m" element={<FloorAppPage />} />
 
-                <Route element={<AppShell />}>
+                <Route element={<RequireAuth />}>
                   <Route path="/" element={<Navigate to="/today" replace />} />
                   <Route path="/today" element={<TodayPage />} />
                   <Route path="/team" element={<TeamPage />} />

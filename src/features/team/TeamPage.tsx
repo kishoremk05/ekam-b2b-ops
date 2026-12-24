@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Eye, Lock, MapPin, Plus, ShieldCheck, X } from 'lucide-react';
+import React from 'react';
+import { Lock, MapPin, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../app/AuthContext';
 import { getInitials } from '../../lib/formatters';
 import { PERMISSION_LIST, ROLES_META } from '../../lib/permissions';
@@ -20,14 +20,7 @@ const LEVEL_BADGE: Record<AccessLevel, { label: string; cls: string }> = {
 };
 
 export const TeamPage: React.FC = () => {
-  const { users, matrix, accessLogs, can, switchDemoRole, updatePermission, addTeamMember } =
-    useAuth();
-  const [modalOpen, setModalOpen] = useState(false);
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [newRole, setNewRole] = useState<AppRole>('desk');
-  const [location, setLocation] = useState('Office');
-  const [citiesInput, setCitiesInput] = useState('Lucknow, Kanpur');
+  const { user, users, matrix, accessLogs, can, updatePermission, updateMemberRole } = useAuth();
 
   if (can('team') === 'none') {
     return (
@@ -39,35 +32,9 @@ export const TeamPage: React.FC = () => {
         <p className="mt-1.5 text-[var(--mut)]">
           Only Owners can view or modify staff permissions and access audit logs.
         </p>
-        <button
-          onClick={() => switchDemoRole('owner')}
-          className="mt-4 inline-flex h-9 items-center rounded-[9px] border border-[var(--line2)] bg-[var(--card)] px-4 text-[13px] font-semibold hover:bg-[var(--bg2)]"
-        >
-          View as Owner
-        </button>
       </div>
     );
   }
-
-  const handleAddMember = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim()) return;
-    const cities = citiesInput
-      .split(',')
-      .map((c) => c.trim())
-      .filter(Boolean);
-    addTeamMember({
-      name: name.trim(),
-      phone: phone.trim() || undefined,
-      role: newRole,
-      title: ROLES_META[newRole].name,
-      location,
-      allowedCities: cities.length ? cities : null,
-    });
-    setName('');
-    setPhone('');
-    setModalOpen(false);
-  };
 
   return (
     <div className="space-y-5">
@@ -79,12 +46,9 @@ export const TeamPage: React.FC = () => {
             Supabase Row-Level Security, including city-wise filtering and masked phone numbers.
           </p>
         </div>
-        <button
-          onClick={() => setModalOpen(true)}
-          className="inline-flex h-9 items-center gap-1.5 rounded-[9px] bg-[var(--pri)] px-4 text-[13px] font-semibold text-white hover:bg-[var(--pri-d)]"
-        >
-          <Plus className="h-4 w-4" /> Add person
-        </button>
+        <span className="rounded-xl border border-[var(--line)] bg-[var(--card)] px-3.5 py-2 text-xs font-medium text-[var(--mut)]">
+          New staff sign up on the login screen; Owners can adjust roles below.
+        </span>
       </div>
 
       {/* Team Members */}
@@ -115,13 +79,20 @@ export const TeamPage: React.FC = () => {
                 {u.allowedCities ? `Cities: ${u.allowedCities.join(', ')}` : 'All cities'}
               </div>
             </div>
-            {u.role !== 'owner' && (
-              <button
-                onClick={() => switchDemoRole(u.role)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[var(--line2)] bg-[var(--card)] px-2.5 text-[12.5px] font-semibold hover:bg-[var(--bg2)]"
+            {u.id !== user.id && (
+              <select
+                value={u.role}
+                onChange={(e) =>
+                  void updateMemberRole(u.id, e.target.value as AppRole, u.allowedCities)
+                }
+                className="rounded-[8px] border border-[var(--line2)] bg-[var(--bg)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--ink)]"
               >
-                <Eye className="h-3.5 w-3.5" /> View as
-              </button>
+                {(Object.keys(ROLES_META) as AppRole[]).map((r) => (
+                  <option key={r} value={r}>
+                    {ROLES_META[r].name}
+                  </option>
+                ))}
+              </select>
             )}
           </div>
         ))}
@@ -207,106 +178,6 @@ export const TeamPage: React.FC = () => {
           ))}
         </div>
       </div>
-
-      {/* Add Member Modal */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs">
-          <form
-            onSubmit={handleAddMember}
-            className="w-full max-w-lg rounded-[18px] bg-[var(--card)] shadow-2xl"
-          >
-            <div className="flex items-start justify-between border-b border-[var(--line)] px-5 py-4">
-              <div>
-                <h3 className="text-[17px] font-semibold">Add team member</h3>
-                <p className="text-[12.5px] text-[var(--mut)]">
-                  Logs in with mobile OTP; data is filtered by role and allowed cities.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="rounded-lg p-1.5 hover:bg-[var(--bg2)]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="grid gap-3.5 p-5 sm:grid-cols-2">
-              <div className="flex flex-col gap-1">
-                <label className="text-[12px] font-semibold text-[var(--ink2)]">Name</label>
-                <input
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Aman"
-                  className="h-9 rounded-[9px] border border-[var(--line2)] bg-[var(--card)] px-3 outline-none focus:border-[var(--pri)]"
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <label className="text-[12px] font-semibold text-[var(--ink2)]">Mobile (OTP)</label>
-                <input
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+91 98XXX XXXXX"
-                  className="h-9 rounded-[9px] border border-[var(--line2)] bg-[var(--card)] px-3 outline-none focus:border-[var(--pri)]"
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <label className="text-[12px] font-semibold text-[var(--ink2)]">Role</label>
-                <select
-                  value={newRole}
-                  onChange={(e) => setNewRole(e.target.value as AppRole)}
-                  className="h-9 rounded-[9px] border border-[var(--line2)] bg-[var(--card)] px-3 outline-none"
-                >
-                  {(Object.keys(ROLES_META) as AppRole[]).map((r) => (
-                    <option key={r} value={r}>
-                      {ROLES_META[r].name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex flex-col gap-1">
-                <label className="text-[12px] font-semibold text-[var(--ink2)]">Location</label>
-                <select
-                  value={location}
-                  onChange={(e) => setLocation(e.target.value)}
-                  className="h-9 rounded-[9px] border border-[var(--line2)] bg-[var(--card)] px-3 outline-none"
-                >
-                  <option>Office</option>
-                  <option>Production Unit</option>
-                  <option>Field</option>
-                  <option>External</option>
-                </select>
-              </div>
-              <div className="flex flex-col gap-1 sm:col-span-2">
-                <label className="text-[12px] font-semibold text-[var(--ink2)]">
-                  Allowed Cities (comma-separated, leave blank for all)
-                </label>
-                <input
-                  value={citiesInput}
-                  onChange={(e) => setCitiesInput(e.target.value)}
-                  placeholder="Lucknow, Kanpur"
-                  className="h-9 rounded-[9px] border border-[var(--line2)] bg-[var(--card)] px-3 outline-none focus:border-[var(--pri)]"
-                />
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 border-t border-[var(--line)] px-5 py-3.5">
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="h-9 rounded-[9px] px-4 text-[13px] font-semibold hover:bg-[var(--bg2)]"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="h-9 rounded-[9px] bg-[var(--pri)] px-4 text-[13px] font-semibold text-white hover:bg-[var(--pri-d)]"
-              >
-                Send OTP Invite
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
     </div>
   );
 };
