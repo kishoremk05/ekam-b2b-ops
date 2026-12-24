@@ -389,7 +389,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             packagingCharge: Number(o.packaging_charge ?? 0),
             transportCharge: Number(o.transport_charge ?? 0),
             otherCharges: Number(o.other_charges ?? 0),
-            taxableAmount: Number(o.taxable_value ?? 0),
+            taxableAmount: Number(o.taxable_amount ?? o.taxable_value ?? 0),
             gstAmount: Number(o.gst_amount ?? 0),
             totalAmount: Number(o.total_amount ?? 0),
             createdAt: o.created_at ? new Date(o.created_at).toLocaleString() : '',
@@ -953,7 +953,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             packaging_charge: input.packagingCharge,
             transport_charge: input.transportCharge,
             other_charges: input.otherCharges,
-            taxable_value: taxableAmount,
+            taxable_amount: taxableAmount,
             gst_amount: gstAmount,
             total_amount: totalAmount,
           })
@@ -1129,7 +1129,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       void supabase.from('freezer_logs').insert({
         unit_name: input.unitName,
         temp_c: input.tempC,
-        logged_by: actor,
+        logged_by: user.id || null,
         notes: input.notes ?? null,
       });
     }
@@ -1295,7 +1295,11 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       void (async () => {
         const { data: aud } = await supabase
           .from('stock_audits')
-          .insert({ audited_by: user.name, total_variance_value: totalVarianceValue })
+          .insert({
+            audit_no: `AUD-${Date.now()}`,
+            audited_by: user.id || null,
+            total_variance_value: totalVarianceValue,
+          })
           .select()
           .single();
         if (aud && entry.items.length > 0) {
@@ -1372,6 +1376,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ]);
     if (supabase) {
       void supabase.from('expenses').insert({
+        head: input.category,
         category: input.category,
         description: input.description,
         amount: input.amount,
@@ -1411,6 +1416,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           await supabase.from('complaints').insert({
             complaint_no: `CMP-${Math.floor(100 + complaints.length)}`,
             party_id: partyId,
+            complaint_type: 'Customer Quality / Transit Issue',
             category: 'Customer Quality / Transit Issue',
             description: trimmed,
             severity: 'high',
