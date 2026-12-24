@@ -160,18 +160,6 @@ export const AppShell: React.FC = () => {
           </button>
         </div>
 
-        <div className="mx-3.5 mb-2 flex items-center gap-2.5 rounded-xl border border-dashed border-[var(--line2)] p-2.5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-gradient-to-br from-[#D9771E] to-[#E9A94F] font-display text-[15px] font-bold text-white">
-            C
-          </div>
-          <div className="min-w-0">
-            <div className="truncate text-[13px] font-semibold">Client Bros</div>
-            <div className="truncate text-[11px] text-[var(--mut)]">
-              {user.allowedCities ? `Cities: ${user.allowedCities.join(', ')}` : 'All cities · HQ'}
-            </div>
-          </div>
-        </div>
-
         <nav className="flex-1 overflow-y-auto px-2.5 pb-4">
           {NAV_GROUPS.map((grp) => {
             const visibleItems = grp.items.filter((item) => !item.perm || can(item.perm) !== 'none');
