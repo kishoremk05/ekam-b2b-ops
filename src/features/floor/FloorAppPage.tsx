@@ -113,7 +113,7 @@ export function FloorAppPage() {
             />
             {pinError && (
               <p className="text-center text-xs font-semibold text-[var(--rose)]">
-                {t('Invalid PIN. Try 1234 or 5678.', 'गलत पिन। 1234 या 5678 आज़माएं।')}
+                {t('Invalid staff PIN.', 'गलत पिन।')}
               </p>
             )}
             <button
@@ -123,27 +123,6 @@ export function FloorAppPage() {
               {t('Unlock Floor Mode', 'फ़्लोर मोड खोलें')}
             </button>
           </form>
-
-          <div className="border-t border-[var(--line)] pt-3">
-            <p className="mb-2 text-center text-[11px] font-semibold text-[var(--mut)]">
-              {t('Demo Quick Sign-In', 'डेमो त्वरित लॉगिन')}
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              {FLOOR_STAFF.map((s) => (
-                <button
-                  key={s.pin}
-                  type="button"
-                  onClick={() => setStaff(s)}
-                  className="rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-left text-xs hover:border-[var(--pri)]"
-                >
-                  <p className="font-bold text-[var(--ink)]">{s.name}</p>
-                  <p className="text-[11px] text-[var(--mut)]">
-                    PIN {s.pin} · {lang === 'hi' ? s.roleHi : s.roleEn}
-                  </p>
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
       </div>
     );

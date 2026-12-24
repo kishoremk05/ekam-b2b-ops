@@ -32,6 +32,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../app/AuthContext';
+import { useErp } from '../lib/erpStore';
 import { getInitials } from '../lib/formatters';
 import { ROLES_META } from '../lib/permissions';
 import type { PermissionKey } from '../types/erp';
@@ -49,20 +50,20 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
     group: 'Start',
     items: [
       { to: '/today', label: 'Today', icon: Home },
-      { to: '/escalations', label: 'Follow-ups & escalations', icon: Bell, badge: '4' },
+      { to: '/escalations', label: 'Follow-ups & escalations', icon: Bell },
       { to: '/ask', label: 'Ask Ekam', icon: Sparkles },
     ],
   },
   {
     group: 'Sales & Parties',
     items: [
-      { to: '/orders', label: 'Orders', icon: ShoppingCart, perm: 'orders', badge: '10' },
-      { to: '/wa', label: 'WhatsApp desk', icon: MessageCircle, perm: 'orders', badge: '3' },
+      { to: '/orders', label: 'Orders', icon: ShoppingCart, perm: 'orders' },
+      { to: '/wa', label: 'WhatsApp desk', icon: MessageCircle, perm: 'orders' },
       { to: '/dispatch', label: 'Packing & dispatch', icon: Truck, perm: 'dispatch' },
       { to: '/parties', label: 'Parties', icon: Users, perm: 'party_names' },
       { to: '/radar', label: 'Reorder radar', icon: Radar, perm: 'party_names' },
       { to: '/leads', label: 'New parties (leads)', icon: Star, perm: 'leads' },
-      { to: '/complaints', label: 'Complaints', icon: AlertTriangle, perm: 'orders', badge: '1' },
+      { to: '/complaints', label: 'Complaints', icon: AlertTriangle, perm: 'orders' },
     ],
   },
   {
@@ -98,9 +99,17 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
 
 export const AppShell: React.FC = () => {
   const { user, role, theme, toggleTheme, signOut, can } = useAuth();
+  const { visibleOrders, visibleDrafts, visibleComplaints, escalations } = useErp();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [search, setSearch] = useState('');
+
+  const liveBadges: Record<string, number> = {
+    '/orders': visibleOrders.filter((o) => o.stage < 4).length,
+    '/wa': visibleDrafts.filter((d) => d.status === 'pending').length,
+    '/complaints': visibleComplaints.filter((c) => c.status !== 'resolved').length,
+    '/escalations': escalations.filter((e) => e.status === 'open').length,
+  };
 
   return (
     <div className="flex min-h-screen bg-[var(--bg)] text-[var(--ink)]">
@@ -189,9 +198,9 @@ export const AppShell: React.FC = () => {
                     >
                       <Icon className="h-[17px] w-[17px] shrink-0" />
                       <span className="truncate">{item.label}</span>
-                      {item.badge && (
+                      {liveBadges[item.to] > 0 && (
                         <span className="ml-auto rounded-full bg-[var(--bg2)] px-2 py-0.5 font-mono-code text-[11px] font-semibold text-[var(--mut)]">
-                          {item.badge}
+                          {liveBadges[item.to]}
                         </span>
                       )}
                     </NavLink>

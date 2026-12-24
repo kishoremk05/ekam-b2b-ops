@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -11,7 +11,8 @@ import {
   X,
 } from 'lucide-react';
 import { STAGE_LABELS, useErp } from '../../lib/erpStore';
-import type { OrderStage } from '../../types/erp';
+import { supabase } from '../../lib/supabase';
+import type { Order, OrderStage } from '../../types/erp';
 
 const STAGES: OrderStage[] = [0, 1, 2, 3, 4];
 
@@ -20,13 +21,69 @@ export function CustomerTrackerPage() {
   const navigate = useNavigate();
   const { getOrderByToken, getParty, getProduct, showToast } = useErp();
 
-  const order = token ? getOrderByToken(token) : undefined;
-  const party = order ? getParty(order.partyId) : undefined;
+  const localOrder = token ? getOrderByToken(token) : undefined;
+  const [remoteOrder, setRemoteOrder] = useState<Order | undefined>(undefined);
+  const [remotePartyName, setRemotePartyName] = useState<string | undefined>(undefined);
+  const [remoteCity, setRemoteCity] = useState<string | undefined>(undefined);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!token || localOrder || !supabase) return;
+    setLoading(true);
+    supabase
+      .rpc('get_order_by_tracking_token', { p_token: token })
+      .then(({ data }) => {
+        if (data && typeof data === 'object' && 'order_no' in data) {
+          const d = data as Record<string, unknown>;
+          setRemotePartyName(String(d.party_name ?? 'Valued Partner'));
+          setRemoteCity(String(d.party_city ?? '—'));
+          setRemoteOrder({
+            id: String(d.id ?? ''),
+            orderNo: String(d.order_no),
+            partyId: '',
+            stage: Number(d.stage ?? 0) as OrderStage,
+            via: 'WhatsApp',
+            trackingToken: token,
+            moqFlag: false,
+            neededBy: String(d.needed_by ?? '—'),
+            items: Array.isArray(d.items)
+              ? d.items.map((it: Record<string, unknown>) => ({
+                  productId: String(it.product_name ?? it.product_id ?? ''),
+                  qty: Number(it.qty ?? 0),
+                  unitRate: 0,
+                  belowMoq: false,
+                  isCustomRate: false,
+                }))
+              : [],
+            packagingCharge: 0,
+            transportCharge: 0,
+            otherCharges: 0,
+            taxableAmount: 0,
+            gstAmount: 0,
+            totalAmount: 0,
+            createdAt: '',
+            events: [],
+          });
+        }
+        setLoading(false);
+      });
+  }, [token, localOrder]);
+
+  const order = localOrder ?? remoteOrder;
+  const party = order?.partyId ? getParty(order.partyId) : undefined;
 
   const [reportOpen, setReportOpen] = useState(false);
   const [issueType, setIssueType] = useState('Temperature / Thawing');
   const [issueNote, setIssueNote] = useState('');
   const [reported, setReported] = useState(false);
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[var(--bg)] text-xs font-semibold text-[var(--mut)]">
+        Loading order status...
+      </div>
+    );
+  }
 
   if (!order) {
     return (
@@ -65,10 +122,10 @@ export function CustomerTrackerPage() {
               Ekam Live Order Tracker
             </p>
             <h1 className="mt-0.5 font-display text-xl font-bold text-[var(--ink)]">
-              {order.orderNo} · {party?.name ?? 'Valued Partner'}
+              {order.orderNo} · {party?.name ?? remotePartyName ?? 'Valued Partner'}
             </h1>
             <p className="text-xs text-[var(--mut)]">
-              {party?.city ?? '—'} · Needed by{' '}
+              {party?.city ?? remoteCity ?? '—'} · Needed by{' '}
               <span className="font-mono font-semibold text-[var(--ink2)]">{order.neededBy}</span>
             </p>
           </div>

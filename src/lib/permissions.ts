@@ -1,4 +1,4 @@
-import type { AccessLevel, AppRole, PermissionKey, PermissionMeta, UserProfile } from '../types/erp';
+import type { AccessLevel, AppRole, PermissionKey, PermissionMeta } from '../types/erp';
 
 export const ROLES_META: Record<AppRole, { name: string; desc: string }> = {
   owner: {
@@ -75,15 +75,6 @@ export const DEFAULT_MATRIX: Record<AppRole, Record<PermissionKey, AccessLevel>>
     recipes: 'none', dispatch: 'none', invoices_payments: 'view', reports_gst: 'view', team: 'none',
   },
 };
-
-export const DEMO_USERS: UserProfile[] = [
-  { id: 'u1', name: 'Manmeet', role: 'owner', title: 'Owner — Parties & Operations', location: 'Office + Unit', allowedCities: null, avatarColor: '#D9771E', isActive: true },
-  { id: 'u2', name: 'Sales Partner', role: 'sales', title: 'Sales — New Parties & Leads', location: 'Field', allowedCities: null, avatarColor: '#3949AB', isActive: true },
-  { id: 'u3', name: 'Rohit', role: 'desk', title: 'Order Desk & Accounts', location: 'Office', allowedCities: ['Lucknow', 'Kanpur', 'Varanasi'], avatarColor: '#0F7C73', isActive: true },
-  { id: 'u4', name: 'Imran', role: 'prod', title: 'Production Supervisor', location: 'Production Unit', allowedCities: null, avatarColor: '#5B8A2B', isActive: true },
-  { id: 'u5', name: 'Sonu', role: 'dispatch', title: 'Packing & Dispatch', location: 'Production Unit', allowedCities: ['Lucknow', 'Kanpur'], avatarColor: '#B7791F', isActive: true },
-  { id: 'u7', name: 'Your CA', role: 'ca', title: 'Accountant (Read Only)', location: 'External', allowedCities: null, avatarColor: '#6D4C41', isActive: true },
-];
 
 export function maskPhone(phone: string, role: AppRole): string {
   if (role === 'owner') return phone;
