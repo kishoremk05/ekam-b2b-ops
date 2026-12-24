@@ -147,7 +147,7 @@ export const AppShell: React.FC = () => {
             <div>
               <div className="font-display text-[16px] font-bold leading-tight">Ekam</div>
               <div className="font-mono-code text-[11px] text-[var(--mut)]">
-                Client Bros ERP
+                B2B Operations ERP
               </div>
             </div>
           </div>
