@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #FAF8F4;
+  --bg2: #F3EFE8;
+  --card: #FFFFFF;
+  --ink: #1D1A16;
+  --ink2: #4A443C;
+  --mut: #857C70;
+  --line: #ECE5DA;
+  --line2: #E0D7C9;
+  --pri: #D9771E;
+  --pri-d: #A9560C;
+  --pri-50: #FDF1E4;
+  --pri-100: #F9DEC2;
+  --pis: #5B8A2B;
+  --pis-50: #EEF5E4;
+  --rose: #C2185B;
+  --rose-50: #FCE8F0;
+  --ind: #3949AB;
+  --ind-50: #E9ECFA;
+  --teal: #0F7C73;
+  --teal-50: #E1F3F1;
+  --amb: #B7791F;
+  --amb-50: #FDF4DF;
+  --red: #C62828;
+  --red-50: #FDECEA;
+  --fd: 'Sora', 'Segoe UI', system-ui, sans-serif;
+  --fb: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --fm: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+}
+
+:root[data-theme="dark"] {
+  --bg: #15130F;
+  --bg2: #1D1A15;
+  --card: #211E19;
+  --ink: #F3EEE6;
+  --ink2: #CFC6B9;
+  --mut: #988E80;
+  --line: #2F2A23;
+  --line2: #3B352C;
+  --pri: #F0943C;
+  --pri-d: #F6B26E;
+  --pri-50: #33230F;
+  --pri-100: #4A3115;
+  --pis: #8CC152;
+  --pis-50: #1F2A14;
+  --rose: #F06292;
+  --rose-50: #3A1726;
+  --ind: #8C9EFF;
+  --ind-50: #1C2140;
+  --teal: #4DB6AC;
+  --teal-50: #12302D;
+  --amb: #F2C063;
+  --amb-50: #33290F;
+  --red: #EF7A7A;
+  --red-50: #3A1717;
+}
+
+@layer base {
+  body {
+    font-family: var(--fb);
+    background-color: var(--bg);
+    color: var(--ink);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--fd);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+}
+
+.font-display { font-family: var(--fd); }
+.font-mono-code { font-family: var(--fm); }
