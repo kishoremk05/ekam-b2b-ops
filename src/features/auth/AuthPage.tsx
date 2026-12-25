@@ -68,7 +68,7 @@ export function AuthPage() {
             <ShieldCheck className="h-6 w-6" />
           </div>
           <p className="text-xs font-bold uppercase tracking-widest text-[var(--pri)]">
-            Ekam Foods · B2B Operations ERP
+            Kunafa Bros ERP
           </p>
           <h1 className="mt-1 font-display text-2xl font-bold text-[var(--ink)]">
             {mode === 'login' ? 'Sign in to your workspace' : 'Create staff account'}

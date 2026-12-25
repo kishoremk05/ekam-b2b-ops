@@ -145,9 +145,9 @@ export const AppShell: React.FC = () => {
               />
             </svg>
             <div>
-              <div className="font-display text-[16px] font-bold leading-tight">Ekam</div>
+              <div className="font-display text-[16px] font-bold leading-tight">Kunafa Bros</div>
               <div className="font-mono-code text-[11px] text-[var(--mut)]">
-                B2B Operations ERP
+                ERP · Operations
               </div>
             </div>
           </div>
