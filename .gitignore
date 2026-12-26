@@ -16,6 +16,9 @@ server/dist
 .env.*
 !.env.example
 supabase/.temp
+Ekam_ERP_Client_Guide.pdf
+Ekam-ERP-Client-Handover-Test-Report.md
+Ekam-ERP-Client-Handover-Test-Report.pdf
 
 # Editor directories and files
 .vscode/*

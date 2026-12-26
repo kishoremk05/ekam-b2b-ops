@@ -164,7 +164,7 @@ interface ErpStoreValue {
   };
   getPartyDisplayName: (party?: Party) => string;
   getEffectiveRate: (partyId: string, productId: string) => { rate: number; isCustom: boolean; pkgPerUnit: number; transportDefault: number };
-  addParty: (input: AddPartyInput) => Party;
+  addParty: (input: AddPartyInput) => Promise<Party | null>;
   upsertPartyRate: (partyId: string, productId: string, customRate: number, pkgPerUnit?: number, transportOrder?: number) => void;
   applyFlatDiscount: (partyId: string, discountPct: number) => void;
   createOrder: (input: CreateOrderInput) => Order;
@@ -176,12 +176,12 @@ interface ErpStoreValue {
   logFreezerTemp: (input: LogFreezerInput) => void;
   packOrder: (input: PackOrderInput) => void;
   dispatchOrder: (input: DispatchOrderInput) => Invoice | null;
-  recordPurchaseBill: (input: RecordPurchaseBillInput) => PurchaseBill;
+  recordPurchaseBill: (input: RecordPurchaseBillInput) => Promise<PurchaseBill | null>;
   markBillPaid: (billId: string) => void;
   submitStockAudit: (counts: Record<string, number>) => StockAuditEntry;
   recordPayment: (input: RecordPaymentInput) => void;
-  addExpense: (input: AddExpenseInput) => void;
-  simulateIncomingMessage: (partyId: string, body: string) => void;
+  addExpense: (input: AddExpenseInput) => Promise<boolean>;
+  simulateIncomingMessage: (partyId: string, body: string) => Promise<boolean>;
   sendWhatsappReply: (partyId: string, body: string) => void;
   convertAiDraftToOrder: (draftId: string) => Order | null;
   dismissAiDraft: (draftId: string) => void;
@@ -192,9 +192,9 @@ interface ErpStoreValue {
     cadenceDays: number;
   };
   sendReorderReminder: (partyId: string) => void;
-  addLead: (input: { name: string; businessType: string; city: string; area: string; contactName: string; phone: string; source: string }) => void;
+  addLead: (input: { name: string; businessType: string; city: string; area: string; contactName: string; phone: string; source: string }) => Promise<boolean>;
   advanceLeadStage: (leadId: string, stage: LeadStage) => void;
-  convertLeadToParty: (leadId: string) => Party | null;
+  convertLeadToParty: (leadId: string) => Promise<Party | null>;
   toggleEscalationRule: (ruleId: string) => void;
   updateEscalationStatus: (id: string, status: EscalationInstance['status']) => void;
   askEkamQuery: (question: string) => string;
@@ -778,7 +778,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   };
 
-  const addParty = (input: AddPartyInput): Party => {
+  const addParty = async (input: AddPartyInput): Promise<Party | null> => {
     const tempId = crypto.randomUUID();
     const code = `C${parties.length + 13}`;
     const newParty: Party = {
@@ -797,48 +797,51 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       broughtByName: user.name,
       since: 'Today',
     };
-    setParties((prev) => [newParty, ...prev]);
 
     if (supabase) {
-      void (async () => {
-        const { data, error } = await supabase
-          .from('parties')
-          .insert({
-            id: tempId,
-            code,
-            name: input.name,
-            business_type: input.businessType,
-            city: input.city,
-            area: input.area || '-',
-            contact_name: input.contactName,
-            credit_days: input.creditDays,
-            usual_cadence_days: input.usualCadenceDays,
-            dispatch_preference: input.dispatchPreference,
-            source: 'Direct',
-            brought_by: user.id || null,
-          })
-          .select()
-          .single();
-        if (!error && data) {
-          await supabase.from('parties_private').insert({
+      const { data, error } = await supabase
+        .from('parties')
+        .insert({
+          id: tempId,
+          code,
+          name: input.name,
+          business_type: input.businessType,
+          city: input.city,
+          area: input.area || '-',
+          contact_name: input.contactName,
+          credit_days: input.creditDays,
+          usual_cadence_days: input.usualCadenceDays,
+          dispatch_preference: input.dispatchPreference,
+          source: 'Direct',
+          brought_by: user.id || null,
+        })
+        .select()
+        .single();
+
+      if (error || !data) {
+        showToast(`Failed to save party: ${error?.message ?? 'Permission denied'}`);
+        return null;
+      }
+
+      await supabase.from('parties_private').insert({
+        party_id: data.id,
+        phone_e164: input.phone || '+910000000000',
+      });
+      if (input.customRates) {
+        const rows = Object.entries(input.customRates)
+          .filter(([, rate]) => rate > 0)
+          .map(([productId, customRate]) => ({
             party_id: data.id,
-            phone_e164: input.phone || '+910000000000',
-          });
-          if (input.customRates) {
-            const rows = Object.entries(input.customRates)
-              .filter(([, rate]) => rate > 0)
-              .map(([productId, customRate]) => ({
-                party_id: data.id,
-                product_id: productId,
-                custom_rate: customRate,
-              }));
-            if (rows.length > 0) {
-              await supabase.from('party_rates').insert(rows);
-            }
-          }
-          await refreshAll();
+            product_id: productId,
+            custom_rate: customRate,
+          }));
+        if (rows.length > 0) {
+          await supabase.from('party_rates').insert(rows);
         }
-      })();
+      }
+      await refreshAll();
+    } else {
+      setParties((prev) => [newParty, ...prev]);
     }
 
     void logAccess(`Created party ${newParty.name} (${newParty.city})`);
@@ -1232,7 +1235,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return newInvoice;
   };
 
-  const recordPurchaseBill = (input: RecordPurchaseBillInput): PurchaseBill => {
+  const recordPurchaseBill = async (input: RecordPurchaseBillInput): Promise<PurchaseBill | null> => {
     const totalAmount = input.items.reduce((sum, it) => sum + it.qty * it.unitRate, 0);
     const bill: PurchaseBill = {
       id: crypto.randomUUID(),
@@ -1245,23 +1248,26 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       billDate: new Date().toISOString().slice(0, 10),
       items: input.items,
     };
-    setPurchaseBills((prev) => [bill, ...prev]);
     if (supabase) {
-      void (async () => {
-        await supabase.rpc('record_purchase_bill', {
-          p_bill_no: input.billNo,
-          p_supplier_name: input.supplierName,
-          p_payment_mode: input.paymentMode,
-          p_is_paid: input.isPaid,
-          p_items: input.items.map((i) => ({
-            raw_material_id: i.rawMaterialId,
-            qty: i.qty,
-            unit_rate: i.unitRate,
-          })),
-          p_bill_file_path: input.fileName ?? null,
-        });
-        await refreshAll();
-      })();
+      const { error } = await supabase.rpc('record_purchase_bill', {
+        p_bill_no: input.billNo,
+        p_supplier_name: input.supplierName,
+        p_payment_mode: input.paymentMode,
+        p_is_paid: input.isPaid,
+        p_items: input.items.map((i) => ({
+          raw_material_id: i.rawMaterialId,
+          qty: i.qty,
+          unit_rate: i.unitRate,
+        })),
+        p_bill_file_path: input.fileName ?? null,
+      });
+      if (error) {
+        showToast(`Failed to save bill: ${error.message}`);
+        return null;
+      }
+      await refreshAll();
+    } else {
+      setPurchaseBills((prev) => [bill, ...prev]);
     }
     showToast(`Bill ${bill.billNo} saved`);
     return bill;
@@ -1369,26 +1375,33 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(`Payment recorded for ${inv.invoiceNo}`);
   };
 
-  const addExpense = (input: AddExpenseInput) => {
-    setExpenses((prev) => [
-      { id: crypto.randomUUID(), ...input, incurredAt: new Date().toISOString().slice(0, 10) },
-      ...prev,
-    ]);
+  const addExpense = async (input: AddExpenseInput): Promise<boolean> => {
+    const id = crypto.randomUUID();
     if (supabase) {
-      void supabase.from('expenses').insert({
+      const { error } = await supabase.from('expenses').insert({
+        id,
         head: input.category,
         category: input.category,
         description: input.description,
         amount: input.amount,
         mode: input.mode,
       });
+      if (error) {
+        showToast(`Failed to log expense: ${error.message}`);
+        return false;
+      }
     }
+    setExpenses((prev) => [
+      { id, ...input, incurredAt: new Date().toISOString().slice(0, 10) },
+      ...prev,
+    ]);
     showToast(`Expense ₹${input.amount} logged`);
+    return true;
   };
 
-  const simulateIncomingMessage = (partyId: string, body: string) => {
+  const simulateIncomingMessage = async (partyId: string, body: string): Promise<boolean> => {
     const trimmed = body.trim();
-    if (!trimmed) return;
+    if (!trimmed) return false;
     const lower = trimmed.toLowerCase();
     const isComplaint =
       lower.includes('melt') ||
@@ -1406,37 +1419,52 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : 'general';
 
     if (supabase) {
-      void (async () => {
-        const { data: msg } = await supabase
-          .from('whatsapp_messages')
-          .insert({ party_id: partyId, direction: 'in', body: trimmed, intent })
-          .select()
-          .single();
-        if (intent === 'complaint') {
-          await supabase.from('complaints').insert({
-            complaint_no: `CMP-${Math.floor(100 + complaints.length)}`,
-            party_id: partyId,
-            complaint_type: 'Customer Quality / Transit Issue',
-            category: 'Customer Quality / Transit Issue',
-            description: trimmed,
-            severity: 'high',
-            status: 'open',
-            assigned_to: user.name,
-          });
-        } else if (intent === 'order' && msg && products[0]) {
-          await supabase.from('ai_order_drafts').insert({
-            message_id: msg.id,
-            party_id: partyId,
-            parsed_items: [{ productId: products[0].id, qty: 20 }],
-            confidence: 0.9,
-            moq_flag: false,
-            status: 'pending',
-          });
-        }
-        await refreshAll();
-      })();
+      const { data: msg, error } = await supabase
+        .from('whatsapp_messages')
+        .insert({ party_id: partyId, direction: 'in', body: trimmed, intent })
+        .select()
+        .single();
+      if (error || !msg) {
+        showToast(`Simulation failed: ${error?.message ?? 'Permission denied'}`);
+        return false;
+      }
+      if (intent === 'complaint') {
+        await supabase.from('complaints').insert({
+          complaint_no: `CMP-${Math.floor(100 + complaints.length)}`,
+          party_id: partyId,
+          complaint_type: 'Customer Quality / Transit Issue',
+          category: 'Customer Quality / Transit Issue',
+          description: trimmed,
+          severity: 'high',
+          status: 'open',
+          assigned_to: user.name,
+        });
+      } else if (intent === 'order' && products[0]) {
+        await supabase.from('ai_order_drafts').insert({
+          message_id: msg.id,
+          party_id: partyId,
+          parsed_items: [{ productId: products[0].id, qty: 20 }],
+          confidence: 0.9,
+          moq_flag: false,
+          status: 'pending',
+        });
+      }
+      await refreshAll();
+    } else {
+      setWaMessages((prev) => [
+        ...prev,
+        {
+          id: crypto.randomUUID(),
+          partyId,
+          direction: 'in',
+          body: trimmed,
+          intent,
+          createdAt: 'Just now',
+        },
+      ]);
     }
     showToast('Incoming message processed');
+    return true;
   };
 
   const sendWhatsappReply = (partyId: string, body: string) => {
@@ -1527,7 +1555,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
-  const addLead = (input: {
+  const addLead = async (input: {
     name: string;
     businessType: string;
     city: string;
@@ -1535,21 +1563,10 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     contactName: string;
     phone: string;
     source: string;
-  }) => {
+  }): Promise<boolean> => {
     const tempId = crypto.randomUUID();
-    setLeads((prev) => [
-      {
-        id: tempId,
-        ...input,
-        stage: 'new',
-        ownerName: user.name,
-        nextFollowup: 'Tomorrow',
-        sampleQtySent: 0,
-      },
-      ...prev,
-    ]);
     if (supabase) {
-      void supabase.from('leads').insert({
+      const { error } = await supabase.from('leads').insert({
         id: tempId,
         name: input.name,
         business_type: input.businessType,
@@ -1561,8 +1578,24 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         stage: 'new',
         owner_name: user.name,
       });
+      if (error) {
+        showToast(`Failed to add lead: ${error.message}`);
+        return false;
+      }
     }
+    setLeads((prev) => [
+      {
+        id: tempId,
+        ...input,
+        stage: 'new',
+        ownerName: user.name,
+        nextFollowup: 'Tomorrow',
+        sampleQtySent: 0,
+      },
+      ...prev,
+    ]);
     showToast(`Lead "${input.name}" added`);
+    return true;
   };
 
   const advanceLeadStage = (leadId: string, stage: LeadStage) => {
@@ -1573,10 +1606,10 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(`Lead moved to ${stage.replace('_', ' ')}`);
   };
 
-  const convertLeadToParty = (leadId: string): Party | null => {
+  const convertLeadToParty = async (leadId: string): Promise<Party | null> => {
     const lead = leads.find((l) => l.id === leadId);
     if (!lead || lead.convertedPartyId) return null;
-    const party = addParty({
+    const party = await addParty({
       name: lead.name,
       businessType: lead.businessType,
       city: lead.city,
@@ -1587,6 +1620,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       usualCadenceDays: 7,
       dispatchPreference: lead.city === 'Lucknow' ? 'Local delivery' : `Bus - ${lead.city}`,
     });
+    if (!party) return null;
     setLeads((prev) =>
       prev.map((l) => (l.id === leadId ? { ...l, stage: 'won', convertedPartyId: party.id } : l)),
     );

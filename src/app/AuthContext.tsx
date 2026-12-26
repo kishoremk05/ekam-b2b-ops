@@ -29,8 +29,9 @@ interface AuthContextValue {
   toggleTheme: () => void;
   signIn: (email: string, password: string) => Promise<{ error?: string }>;
   signUp: (input: SignUpInput) => Promise<{ error?: string; needsEmailConfirm?: boolean }>;
+  resetPassword: (email: string) => Promise<{ error?: string }>;
   signOut: () => Promise<void>;
-  updatePermission: (role: AppRole, key: PermissionKey, next: AccessLevel) => Promise<void>;
+  updatePermission: (role: AppRole, key: PermissionKey, next: AccessLevel) => Promise<{ error?: string }>;
   updateMemberRole: (userId: string, role: AppRole, allowedCities: string[] | null) => Promise<void>;
   logAccess: (action: string, blocked?: boolean) => Promise<void>;
   can: (key: PermissionKey) => AccessLevel;
@@ -208,9 +209,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         },
       },
     });
-    if (error) return { error: error.message };
+    if (error) {
+      const msg = error.message || '';
+      if (msg.toLowerCase().includes('rate limit') || error.status === 429) {
+        return {
+          error:
+            'Signup confirmation email rate limit reached. Please try again later or ask the Owner to create your account in Team & Access.',
+        };
+      }
+      if (msg.toLowerCase().includes('invalid') && msg.toLowerCase().includes('email')) {
+        return {
+          error: 'Please enter a valid, deliverable email address (reserved domains like .test are rejected).',
+        };
+      }
+      return { error: msg };
+    }
     if (!data.session) {
       return { needsEmailConfirm: true };
+    }
+    return {};
+  };
+
+  const resetPassword = async (email: string): Promise<{ error?: string }> => {
+    if (!supabase) return { error: 'Supabase is not configured in .env' };
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin,
+    });
+    if (error) {
+      if (error.status === 429 || error.message.toLowerCase().includes('rate limit')) {
+        return { error: 'Password reset email rate limit reached. Please wait a few minutes and try again.' };
+      }
+      return { error: error.message };
     }
     return {};
   };
@@ -245,16 +274,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     targetRole: AppRole,
     key: PermissionKey,
     next: AccessLevel,
-  ) => {
-    if (targetRole === 'owner' || !supabase) return;
+  ): Promise<{ error?: string }> => {
+    if (targetRole === 'owner' || !supabase) return {};
+    const { error } = await supabase
+      .from('role_permissions')
+      .upsert({ role: targetRole, permission_key: key, access: next });
+    if (error) {
+      return { error: error.message };
+    }
     setMatrix((prev) => ({
       ...prev,
       [targetRole]: { ...prev[targetRole], [key]: next },
     }));
-    await supabase
-      .from('role_permissions')
-      .upsert({ role: targetRole, permission_key: key, access: next });
     await logAccess(`Updated ${key} for ${targetRole} to "${next}"`);
+    return {};
   };
 
   const updateMemberRole = async (
@@ -291,6 +324,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         toggleTheme,
         signIn,
         signUp,
+        resetPassword,
         signOut,
         updatePermission,
         updateMemberRole,

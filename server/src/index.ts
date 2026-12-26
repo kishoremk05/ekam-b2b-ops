@@ -1,6 +1,8 @@
 import http from 'node:http';
 import { runRadarAndEscalationsJob } from './jobs/radarEscalations.js';
+import { handleVerifyFloorPin } from './routes/floor.js';
 import { handleInvoicePdf } from './routes/invoices.js';
+import { handleCreateStaffUser } from './routes/team.js';
 import {
   handleWhatsappVerify,
   handleWhatsappWebhook,
@@ -47,6 +49,18 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/whatsapp/webhook') {
       const body = await readJsonBody(req);
       await handleWhatsappWebhook(body, res);
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/floor/verify-pin') {
+      const body = await readJsonBody(req);
+      await handleVerifyFloorPin(body, res);
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/team/create-user') {
+      const body = await readJsonBody(req);
+      await handleCreateStaffUser(req, body, res);
       return;
     }
 

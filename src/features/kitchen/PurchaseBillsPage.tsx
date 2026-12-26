@@ -45,13 +45,13 @@ export function PurchaseBillsPage() {
     .filter((b) => !b.isPaid)
     .reduce((sum, b) => sum + b.totalAmount, 0);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const q = Number(qty) || 0;
     const r = Number(unitRate) || 0;
     if (q <= 0 || r < 0) return;
 
-    recordPurchaseBill({
+    const saved = await recordPurchaseBill({
       billNo: billNo.trim() || `BILL-${Math.floor(1000 + Math.random() * 8999)}`,
       supplierName: supplierName.trim() || 'Local Supplier',
       paymentMode,
@@ -59,6 +59,7 @@ export function PurchaseBillsPage() {
       fileName: fileName || undefined,
       items: [{ rawMaterialId: rmId, qty: q, unitRate: r }],
     });
+    if (!saved) return;
     setModalOpen(false);
     setBillNo('');
     setSupplierName('');

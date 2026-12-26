@@ -1,10 +1,12 @@
-import { Suspense, lazy } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Suspense, lazy, type ReactNode } from 'react';
+import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
+import { Lock } from 'lucide-react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './app/AuthContext';
 import { AppShell } from './components/AppShell';
 import { AuthPage } from './features/auth/AuthPage';
 import { ErpProvider } from './lib/erpStore';
+import { canAccessRoute } from './lib/routePermissions';
 
 const TodayPage = lazy(() =>
   import('./features/dashboard/TodayPage').then((m) => ({ default: m.TodayPage })),
@@ -129,6 +131,45 @@ function RequireAuth() {
   return <AppShell />;
 }
 
+function RequirePermission({ route, children }: { route: string; children: ReactNode }) {
+  const { can } = useAuth();
+  if (!canAccessRoute(route, can)) {
+    return (
+      <div className="mx-auto max-w-xl rounded-2xl border border-[var(--line)] bg-[var(--card)] p-8 text-center">
+        <Lock className="mx-auto mb-3 h-10 w-10 text-[var(--mut)]" />
+        <h2 className="font-display text-lg font-bold text-[var(--ink)]">Access restricted</h2>
+        <p className="mt-1 text-xs text-[var(--mut)]">
+          Your role does not have permission to view this module.
+        </p>
+        <Link
+          to="/today"
+          className="mt-4 inline-flex items-center rounded-xl bg-[var(--pri)] px-4 py-2 text-xs font-bold text-white"
+        >
+          Back to Today
+        </Link>
+      </div>
+    );
+  }
+  return <>{children}</>;
+}
+
+function NotFoundPage() {
+  return (
+    <div className="mx-auto max-w-xl rounded-2xl border border-[var(--line)] bg-[var(--card)] p-8 text-center">
+      <h2 className="font-display text-lg font-bold text-[var(--ink)]">Page not found</h2>
+      <p className="mt-1 text-xs text-[var(--mut)]">
+        The page you requested does not exist or has moved.
+      </p>
+      <Link
+        to="/today"
+        className="mt-4 inline-flex items-center rounded-xl bg-[var(--pri)] px-4 py-2 text-xs font-bold text-white"
+      >
+        Back to Today
+      </Link>
+    </div>
+  );
+}
+
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -145,35 +186,36 @@ export function App() {
                 <Route element={<RequireAuth />}>
                   <Route path="/" element={<Navigate to="/today" replace />} />
                   <Route path="/today" element={<TodayPage />} />
-                  <Route path="/team" element={<TeamPage />} />
+                  <Route path="/team" element={<RequirePermission route="/team"><TeamPage /></RequirePermission>} />
 
-                  <Route path="/orders" element={<OrdersPage />} />
-                  <Route path="/neworder" element={<NewOrderPage />} />
-                  <Route path="/order/:id" element={<OrderDetailPage />} />
-                  <Route path="/wa" element={<WhatsappDeskPage />} />
-                  <Route path="/dispatch" element={<DispatchPage />} />
-                  <Route path="/parties" element={<PartiesPage />} />
-                  <Route path="/party/:id" element={<PartyDetailPage />} />
-                  <Route path="/radar" element={<RadarPage />} />
-                  <Route path="/leads" element={<LeadsPage />} />
-                  <Route path="/complaints" element={<ComplaintsPage />} />
-                  <Route path="/complaint/:id" element={<ComplaintDetailPage />} />
-                  <Route path="/production" element={<ProductionPage />} />
-                  <Route path="/stock" element={<StockPage />} />
-                  <Route path="/recipes" element={<RecipesPage />} />
-                  <Route path="/recipe/:id" element={<RecipeDetailPage />} />
-                  <Route path="/rm" element={<RawMaterialsPage />} />
-                  <Route path="/audit" element={<StockAuditPage />} />
-                  <Route path="/purchase" element={<PurchaseBillsPage />} />
-                  <Route path="/invoices" element={<InvoicesPage />} />
-                  <Route path="/invoice/:id" element={<InvoiceDetailPage />} />
-                  <Route path="/payments" element={<PaymentsPage />} />
-                  <Route path="/expenses" element={<ExpensesPage />} />
-                  <Route path="/pnl" element={<PnlPage />} />
-                  <Route path="/reports" element={<ReportsPage />} />
+                  <Route path="/orders" element={<RequirePermission route="/orders"><OrdersPage /></RequirePermission>} />
+                  <Route path="/neworder" element={<RequirePermission route="/neworder"><NewOrderPage /></RequirePermission>} />
+                  <Route path="/order/:id" element={<RequirePermission route="/order"><OrderDetailPage /></RequirePermission>} />
+                  <Route path="/wa" element={<RequirePermission route="/wa"><WhatsappDeskPage /></RequirePermission>} />
+                  <Route path="/dispatch" element={<RequirePermission route="/dispatch"><DispatchPage /></RequirePermission>} />
+                  <Route path="/parties" element={<RequirePermission route="/parties"><PartiesPage /></RequirePermission>} />
+                  <Route path="/party/:id" element={<RequirePermission route="/party"><PartyDetailPage /></RequirePermission>} />
+                  <Route path="/radar" element={<RequirePermission route="/radar"><RadarPage /></RequirePermission>} />
+                  <Route path="/leads" element={<RequirePermission route="/leads"><LeadsPage /></RequirePermission>} />
+                  <Route path="/complaints" element={<RequirePermission route="/complaints"><ComplaintsPage /></RequirePermission>} />
+                  <Route path="/complaint/:id" element={<RequirePermission route="/complaint"><ComplaintDetailPage /></RequirePermission>} />
+                  <Route path="/production" element={<RequirePermission route="/production"><ProductionPage /></RequirePermission>} />
+                  <Route path="/stock" element={<RequirePermission route="/stock"><StockPage /></RequirePermission>} />
+                  <Route path="/recipes" element={<RequirePermission route="/recipes"><RecipesPage /></RequirePermission>} />
+                  <Route path="/recipe/:id" element={<RequirePermission route="/recipe"><RecipeDetailPage /></RequirePermission>} />
+                  <Route path="/rm" element={<RequirePermission route="/rm"><RawMaterialsPage /></RequirePermission>} />
+                  <Route path="/audit" element={<RequirePermission route="/audit"><StockAuditPage /></RequirePermission>} />
+                  <Route path="/purchase" element={<RequirePermission route="/purchase"><PurchaseBillsPage /></RequirePermission>} />
+                  <Route path="/invoices" element={<RequirePermission route="/invoices"><InvoicesPage /></RequirePermission>} />
+                  <Route path="/invoice/:id" element={<RequirePermission route="/invoice"><InvoiceDetailPage /></RequirePermission>} />
+                  <Route path="/payments" element={<RequirePermission route="/payments"><PaymentsPage /></RequirePermission>} />
+                  <Route path="/expenses" element={<RequirePermission route="/expenses"><ExpensesPage /></RequirePermission>} />
+                  <Route path="/pnl" element={<RequirePermission route="/pnl"><PnlPage /></RequirePermission>} />
+                  <Route path="/reports" element={<RequirePermission route="/reports"><ReportsPage /></RequirePermission>} />
                   <Route path="/escalations" element={<EscalationsPage />} />
-                  <Route path="/ask" element={<AskEkamPage />} />
-                  <Route path="/settings" element={<SettingsPage />} />
+                  <Route path="/ask" element={<RequirePermission route="/ask"><AskEkamPage /></RequirePermission>} />
+                  <Route path="/settings" element={<RequirePermission route="/settings"><SettingsPage /></RequirePermission>} />
+                  <Route path="*" element={<NotFoundPage />} />
                 </Route>
               </Routes>
             </Suspense>

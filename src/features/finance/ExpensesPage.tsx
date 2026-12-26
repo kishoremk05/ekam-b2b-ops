@@ -22,7 +22,7 @@ export function ExpensesPage() {
   const [amount, setAmount] = useState('');
   const [mode, setMode] = useState<ExpenseRecord['mode']>('UPI');
 
-  const canView = can('invoices_payments') !== 'none';
+  const canView = can('reports_gst') !== 'none';
 
   if (!canView) {
     return (
@@ -35,11 +35,12 @@ export function ExpensesPage() {
 
   const total = expenses.reduce((s, e) => s + e.amount, 0);
 
-  function handleAdd(e: React.FormEvent) {
+  async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
     const amt = Number(amount) || 0;
     if (amt <= 0 || !description.trim()) return;
-    addExpense({ category, description: description.trim(), amount: amt, mode });
+    const ok = await addExpense({ category, description: description.trim(), amount: amt, mode });
+    if (!ok) return;
     setDescription('');
     setAmount('');
   }

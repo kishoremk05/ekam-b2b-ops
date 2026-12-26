@@ -86,7 +86,7 @@ export const PartiesPage: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'client-bros-parties.csv';
+    a.download = 'kunafa-bros-parties.csv';
     a.click();
     URL.revokeObjectURL(url);
     logAccess(`Exported ${filteredParties.length} parties to CSV`);
@@ -102,9 +102,9 @@ export const PartiesPage: React.FC = () => {
     setCustomRates(next);
   };
 
-  const handleSaveParty = () => {
+  const handleSaveParty = async () => {
     if (!name.trim()) return;
-    const created = addParty({
+    const created = await addParty({
       name: name.trim(),
       businessType,
       city: city.trim() || 'Lucknow',
@@ -116,6 +116,7 @@ export const PartiesPage: React.FC = () => {
       dispatchPreference: dispatchPref,
       customRates,
     });
+    if (!created) return;
     setModalOpen(false);
     setStep(1);
     setName('');

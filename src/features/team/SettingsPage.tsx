@@ -4,22 +4,34 @@ import { useAuth } from '../../app/AuthContext';
 import { useErp } from '../../lib/erpStore';
 
 const INITIAL_CHECKLIST = [
-  { id: 'c1', label: 'Apply Supabase migrations 0001–0009 & seed_client_bros.sql', done: true },
+  { id: 'c1', label: 'Apply Supabase migrations & initial seed data', done: true },
   { id: 'c2', label: 'Verify RLS city-wise isolation & phone masking across all 6 roles', done: true },
   { id: 'c3', label: 'Connect Meta WhatsApp Cloud API webhook URL to Node.js /api/whatsapp/webhook', done: false },
   { id: 'c4', label: 'CA sign-off on HSN (21069099) & 5% GST / CGST+SGST vs IGST split', done: false },
   { id: 'c5', label: 'Bookmark /m Floor App on kitchen tablet & verify 4-digit staff PINs', done: false },
 ];
 
+const SETTINGS_STORAGE_KEY = 'ekam_erp_settings_v1';
+
+function loadSavedSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
 export function SettingsPage() {
   const { can } = useAuth();
   const { showToast } = useErp();
 
-  const [brandName, setBrandName] = useState('Ekam Foods (Kunafa House)');
-  const [gstin, setGstin] = useState('09AABCE1234F1Z5');
-  const [fssai, setFssai] = useState('12725055000412');
-  const [roomTempLimit, setRoomTempLimit] = useState('70');
-  const [freezerThreshold, setFreezerThreshold] = useState('-15');
+  const initial = loadSavedSettings();
+  const [brandName, setBrandName] = useState(initial.brandName ?? 'Ekam Foods (Kunafa House)');
+  const [gstin, setGstin] = useState(initial.gstin ?? '09AABCE1234F1Z5');
+  const [fssai, setFssai] = useState(initial.fssai ?? '12725055000412');
+  const [roomTempLimit, setRoomTempLimit] = useState(initial.roomTempLimit ?? '70');
+  const [freezerThreshold, setFreezerThreshold] = useState(initial.freezerThreshold ?? '-15');
   const [checklist, setChecklist] = useState(INITIAL_CHECKLIST);
 
   const canEdit = can('team') === 'full';
@@ -63,7 +75,15 @@ export function SettingsPage() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          showToast('Settings saved');
+          try {
+            localStorage.setItem(
+              SETTINGS_STORAGE_KEY,
+              JSON.stringify({ brandName, gstin, fssai, roomTempLimit, freezerThreshold }),
+            );
+            showToast('Settings saved');
+          } catch {
+            showToast('Failed to save settings locally');
+          }
         }}
         className="space-y-4 rounded-2xl border border-[var(--line)] bg-[var(--card)] p-5"
       >
@@ -144,7 +164,7 @@ export function SettingsPage() {
           Master Data Migration Templates
         </h2>
         <p className="text-xs text-[var(--mut)]">
-          Download CSV templates to prepare Client Bros opening parties, custom rate cards, and
+          Download CSV templates to prepare Kunafa Bros opening parties, custom rate cards, and
           store stock before go-live.
         </p>
         <div className="flex flex-wrap gap-2">

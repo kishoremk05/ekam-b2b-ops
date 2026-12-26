@@ -52,10 +52,10 @@ export function LeadsPage() {
     );
   }
 
-  function handleAdd(e: React.FormEvent) {
+  async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
-    addLead({
+    const ok = await addLead({
       name: name.trim(),
       businessType,
       city,
@@ -64,6 +64,7 @@ export function LeadsPage() {
       phone: phone.trim() || '+91 98XXX XXXXX',
       source,
     });
+    if (!ok) return;
     setModalOpen(false);
     setName('');
     setArea('');

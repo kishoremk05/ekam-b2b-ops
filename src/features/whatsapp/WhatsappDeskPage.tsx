@@ -28,6 +28,7 @@ export function WhatsappDeskPage() {
     sendWhatsappReply,
     convertAiDraftToOrder,
     dismissAiDraft,
+    showToast,
   } = useErp();
 
   const [selectedPartyId, setSelectedPartyId] = useState<string>(visibleParties[0]?.id ?? 'C06');
@@ -70,10 +71,17 @@ export function WhatsappDeskPage() {
     setReplyText('');
   }
 
-  function handleSimulate(text: string) {
-    if (!activeParty || !text.trim()) return;
-    simulateIncomingMessage(activeParty.id, text);
-    setSimText('');
+  async function handleSimulate(text: string) {
+    if (!activeParty) {
+      showToast('Select or add a party first to simulate WhatsApp messages');
+      return;
+    }
+    if (!text.trim()) {
+      showToast('Enter a message to simulate');
+      return;
+    }
+    const ok = await simulateIncomingMessage(activeParty.id, text);
+    if (ok) setSimText('');
   }
 
   return (
@@ -223,7 +231,7 @@ export function WhatsappDeskPage() {
                 <button
                   type="button"
                   onClick={() =>
-                    handleSimulate('Bhai 20 pistachio kunafa aur 10 nutella kunafa bhej do')
+                    setSimText('Bhai 20 pistachio kunafa aur 10 nutella kunafa bhej do')
                   }
                   className="rounded-md bg-[var(--bg2)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ink2)] hover:text-[var(--pri)]"
                 >
@@ -231,14 +239,14 @@ export function WhatsappDeskPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleSimulate('Parcel thaw ho gaya, 1 box melted')}
+                  onClick={() => setSimText('Parcel thaw ho gaya, 1 box melted')}
                   className="rounded-md bg-[var(--bg2)] px-2 py-0.5 text-[10px] font-semibold text-[var(--rose)]"
                 >
                   + Complaint
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleSimulate('Order status kya hai?')}
+                  onClick={() => setSimText('Order status kya hai?')}
                   className="rounded-md bg-[var(--bg2)] px-2 py-0.5 text-[10px] font-semibold text-[var(--teal)]"
                 >
                   + Status Query

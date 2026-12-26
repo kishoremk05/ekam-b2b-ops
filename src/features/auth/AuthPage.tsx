@@ -4,17 +4,17 @@ import { useAuth } from '../../app/AuthContext';
 import { ROLES_META } from '../../lib/permissions';
 import type { AppRole } from '../../types/erp';
 
-const ROLES: AppRole[] = ['owner', 'desk', 'prod', 'dispatch', 'sales', 'ca'];
+const SIGNUP_ROLES: AppRole[] = ['desk', 'prod', 'dispatch', 'sales', 'ca'];
 
 export function AuthPage() {
-  const { signIn, signUp } = useAuth();
+  const { signIn, signUp, resetPassword } = useAuth();
 
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
-  const [role, setRole] = useState<AppRole>('owner');
+  const [role, setRole] = useState<AppRole>('desk');
   const [citiesText, setCitiesText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,14 +30,23 @@ export function AuthPage() {
       if (mode === 'login') {
         const res = await signIn(email.trim(), password);
         if (res.error) setError(res.error);
+      } else if (mode === 'forgot') {
+        const res = await resetPassword(email.trim());
+        if (res.error) {
+          setError(res.error);
+        } else {
+          setNotice(
+            'If an account exists for that email, a password reset link has been sent.',
+          );
+          setMode('login');
+        }
       } else {
-        const allowedCities =
-          role === 'owner' || !citiesText.trim()
-            ? null
-            : citiesText
-                .split(',')
-                .map((c) => c.trim())
-                .filter(Boolean);
+        const allowedCities = !citiesText.trim()
+          ? null
+          : citiesText
+              .split(',')
+              .map((c) => c.trim())
+              .filter(Boolean);
 
         const res = await signUp({
           email: email.trim(),
@@ -71,7 +80,11 @@ export function AuthPage() {
             Kunafa Bros ERP
           </p>
           <h1 className="mt-1 font-display text-2xl font-bold text-[var(--ink)]">
-            {mode === 'login' ? 'Sign in to your workspace' : 'Create staff account'}
+            {mode === 'login'
+              ? 'Sign in to your workspace'
+              : mode === 'forgot'
+                ? 'Reset your password'
+                : 'Create staff account'}
           </h1>
           <p className="mt-1 text-xs text-[var(--mut)]">
             Role-based access &amp; city isolation enforced via Supabase Auth + Postgres RLS.
@@ -149,28 +162,45 @@ export function AuthPage() {
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-[var(--ink2)]">Password</label>
-            <div className="relative mt-1">
-              <input
-                type={showPassword ? 'text' : 'password'}
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimum 6 characters"
-                className="w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] py-2.5 pl-3.5 pr-10 text-sm text-[var(--ink)] focus:border-[var(--pri)] focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[var(--mut)] hover:text-[var(--ink)]"
-              >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
+          {mode !== 'forgot' && (
+            <div>
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-semibold text-[var(--ink2)]">Password</label>
+                {mode === 'login' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('forgot');
+                      setError(null);
+                      setNotice(null);
+                    }}
+                    className="text-[11px] font-semibold text-[var(--pri)] hover:underline"
+                  >
+                    Forgot password?
+                  </button>
+                )}
+              </div>
+              <div className="relative mt-1">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Minimum 6 characters"
+                  className="w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] py-2.5 pl-3.5 pr-10 text-sm text-[var(--ink)] focus:border-[var(--pri)] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[var(--mut)] hover:text-[var(--ink)]"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
           {mode === 'signup' && (
             <>
@@ -181,7 +211,7 @@ export function AuthPage() {
                   onChange={(e) => setRole(e.target.value as AppRole)}
                   className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:border-[var(--pri)] focus:outline-none"
                 >
-                  {ROLES.map((r) => (
+                  {SIGNUP_ROLES.map((r) => (
                     <option key={r} value={r}>
                       {ROLES_META[r].name}
                     </option>
@@ -217,8 +247,22 @@ export function AuthPage() {
               ? 'Please wait...'
               : mode === 'login'
                 ? 'Sign In'
-                : 'Create Account'}
+                : mode === 'forgot'
+                  ? 'Send Reset Link'
+                  : 'Create Account'}
           </button>
+          {mode === 'forgot' && (
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login');
+                setError(null);
+              }}
+              className="w-full text-center text-xs font-semibold text-[var(--mut)] hover:text-[var(--ink)]"
+            >
+              Back to Sign In
+            </button>
+          )}
         </form>
       </div>
     </div>

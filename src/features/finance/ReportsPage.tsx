@@ -7,7 +7,7 @@ export function ReportsPage() {
   const { can, logAccess } = useAuth();
   const { visibleInvoices, getParty, getPartyDisplayName, showToast } = useErp();
 
-  const canView = can('reports_gst') !== 'none' || can('invoices_payments') !== 'none';
+  const canView = can('reports_gst') !== 'none';
 
   if (!canView) {
     return (

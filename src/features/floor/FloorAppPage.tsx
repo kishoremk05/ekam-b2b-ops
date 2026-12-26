@@ -11,11 +11,14 @@ import {
   Truck,
 } from 'lucide-react';
 import { useErp } from '../../lib/erpStore';
+import { supabase } from '../../lib/supabase';
 
-const FLOOR_STAFF = [
-  { pin: '1234', name: 'Ramesh', roleHi: 'किचन लीड', roleEn: 'Kitchen Lead' },
-  { pin: '5678', name: 'Sonu', roleHi: 'पैकिंग व फ़्रीज़र', roleEn: 'Packing & Freezer' },
-];
+interface FloorStaffMember {
+  id: string;
+  name: string;
+  roleHi: string;
+  roleEn: string;
+}
 
 const SKU_HI: Record<string, string> = {
   P1: 'क्लासिक चीज़ कुनाफा',
@@ -46,7 +49,8 @@ export function FloorAppPage() {
   const [lang, setLang] = useState<'en' | 'hi'>('hi');
   const [pin, setPin] = useState('');
   const [pinError, setPinError] = useState(false);
-  const [staff, setStaff] = useState<(typeof FLOOR_STAFF)[number] | null>(null);
+  const [verifyingPin, setVerifyingPin] = useState(false);
+  const [staff, setStaff] = useState<FloorStaffMember | null>(null);
   const [tab, setTab] = useState<'prod' | 'freezer' | 'dispatch'>('prod');
   const [customQty, setCustomQty] = useState<Record<string, string>>({});
   const [freezerUnit, setFreezerUnit] = useState('Deep Freezer A (-18°C)');
@@ -54,16 +58,49 @@ export function FloorAppPage() {
 
   const t = (en: string, hi: string) => (lang === 'hi' ? hi : en);
 
-  function handlePinSubmit(e: React.FormEvent) {
+  async function handlePinSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const match = FLOOR_STAFF.find((s) => s.pin === pin.trim());
-    if (!match) {
+    const trimmed = pin.trim();
+    if (!trimmed) {
       setPinError(true);
       return;
     }
+
+    setVerifyingPin(true);
     setPinError(false);
-    setStaff(match);
-    setPin('');
+
+    try {
+      let verified: FloorStaffMember | null = null;
+
+      if (supabase) {
+        const { data, error } = await supabase.rpc('verify_floor_pin', { p_pin: trimmed });
+        if (!error && data) {
+          verified = data as FloorStaffMember;
+        }
+      } else {
+        const res = await fetch('/api/floor/verify-pin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pin: trimmed }),
+        });
+        if (res.ok) {
+          const payload = (await res.json()) as { staff?: FloorStaffMember };
+          verified = payload.staff ?? null;
+        }
+      }
+
+      if (!verified) {
+        setPinError(true);
+        return;
+      }
+
+      setStaff(verified);
+      setPin('');
+    } catch {
+      setPinError(true);
+    } finally {
+      setVerifyingPin(false);
+    }
   }
 
   if (!staff) {
@@ -91,7 +128,7 @@ export function FloorAppPage() {
           <div className="text-center">
             <KeyRound className="mx-auto mb-2 h-9 w-9 text-[var(--pri)]" />
             <h1 className="font-display text-xl font-bold">
-              {t('Ekam Floor App', 'एकम फ़्लोर ऐप')}
+              {t('Kunafa Bros Floor App', 'कुनाफा ब्रोज़ फ़्लोर ऐप')}
             </h1>
             <p className="mt-1 text-xs text-[var(--mut)]">
               {t('Enter 4-digit staff PIN', 'अपना 4-अंक का पिन डालें')}
@@ -118,9 +155,12 @@ export function FloorAppPage() {
             )}
             <button
               type="submit"
-              className="w-full rounded-xl bg-[var(--pri)] py-3 text-sm font-bold text-white"
+              disabled={verifyingPin}
+              className="w-full rounded-xl bg-[var(--pri)] py-3 text-sm font-bold text-white disabled:opacity-60"
             >
-              {t('Unlock Floor Mode', 'फ़्लोर मोड खोलें')}
+              {verifyingPin
+                ? t('Verifying...', 'जाँच हो रही है...')
+                : t('Unlock Floor Mode', 'फ़्लोर मोड खोलें')}
             </button>
           </form>
         </div>

@@ -35,6 +35,7 @@ import { useAuth } from '../app/AuthContext';
 import { useErp } from '../lib/erpStore';
 import { getInitials } from '../lib/formatters';
 import { ROLES_META } from '../lib/permissions';
+import { canAccessRoute } from '../lib/routePermissions';
 import type { PermissionKey } from '../types/erp';
 
 interface NavItem {
@@ -162,7 +163,7 @@ export const AppShell: React.FC = () => {
 
         <nav className="flex-1 overflow-y-auto px-2.5 pb-4">
           {NAV_GROUPS.map((grp) => {
-            const visibleItems = grp.items.filter((item) => !item.perm || can(item.perm) !== 'none');
+            const visibleItems = grp.items.filter((item) => canAccessRoute(item.to, can));
             if (visibleItems.length === 0) return null;
             return (
               <div key={grp.group}>
