@@ -182,6 +182,14 @@ interface ErpStoreValue {
     minReadyStock?: number;
     shelfDays?: number;
   }) => Promise<boolean>;
+  addRawMaterial: (input: {
+    code: string;
+    name: string;
+    unit: RawMaterial['unit'];
+    currentStock: number;
+    latestRate: number;
+    reorderLevel: number;
+  }) => Promise<RawMaterial | null>;
   upsertPartyRate: (partyId: string, productId: string, customRate: number, pkgPerUnit?: number, transportOrder?: number) => void;
   applyFlatDiscount: (partyId: string, discountPct: number) => void;
   createOrder: (input: CreateOrderInput) => Order;
@@ -1010,6 +1018,67 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     showToast(`Updated stock for ${prod.code} (+${qty} ${prod.unit})`);
     return true;
+  };
+
+  const addRawMaterial = async (input: {
+    code: string;
+    name: string;
+    unit: RawMaterial['unit'];
+    currentStock: number;
+    latestRate: number;
+    reorderLevel: number;
+  }): Promise<RawMaterial | null> => {
+    const cleanCode = input.code.trim().toUpperCase();
+    const cleanName = input.name.trim();
+    if (!cleanCode || !cleanName) return null;
+
+    if (supabase) {
+      const { data, error } = await supabase
+        .from('raw_materials')
+        .insert({
+          code: cleanCode,
+          name: cleanName,
+          name_hi: '',
+          unit: input.unit,
+          current_stock: Math.max(0, Number(input.currentStock) || 0),
+          latest_rate: Math.max(0, Number(input.latestRate) || 0),
+          reorder_level: Math.max(0, Number(input.reorderLevel) || 0),
+        })
+        .select()
+        .single();
+
+      if (error || !data) {
+        showToast(`Failed to add raw material: ${error?.message ?? 'Permission denied'}`);
+        return null;
+      }
+
+      await refreshAll();
+      showToast(`Raw material ${cleanCode} (${cleanName}) added`);
+      return {
+        id: data.id,
+        code: data.code,
+        name: data.name,
+        nameHi: data.name_hi ?? '',
+        unit: (data.unit as RawMaterial['unit']) ?? input.unit,
+        currentStock: Number(data.current_stock ?? input.currentStock),
+        latestRate: Number(data.latest_rate ?? input.latestRate),
+        reorderLevel: Number(data.reorder_level ?? input.reorderLevel),
+      };
+    }
+
+    const created: RawMaterial = {
+      id: crypto.randomUUID(),
+      code: cleanCode,
+      name: cleanName,
+      nameHi: '',
+      unit: input.unit,
+      currentStock: Math.max(0, Number(input.currentStock) || 0),
+      latestRate: Math.max(0, Number(input.latestRate) || 0),
+      reorderLevel: Math.max(0, Number(input.reorderLevel) || 0),
+    };
+    setRawMaterials((prev) => [...prev, created]);
+    showToast(`Raw material ${cleanCode} (${cleanName}) added`);
+    return created;
   };
 
   const upsertPartyRate = (
@@ -1890,6 +1959,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addParty,
         addProduct,
         restockProduct,
+        addRawMaterial,
         upsertPartyRate,
         applyFlatDiscount,
         createOrder,

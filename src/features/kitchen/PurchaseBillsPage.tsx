@@ -3,7 +3,7 @@ import { CheckCircle2, FileUp, Lock, Plus, Receipt, X } from 'lucide-react';
 import { useAuth } from '../../app/AuthContext';
 import { useErp } from '../../lib/erpStore';
 import { formatINR } from '../../lib/formatters';
-import type { PurchaseBill } from '../../types/erp';
+import type { PurchaseBill, RawMaterial } from '../../types/erp';
 
 export function PurchaseBillsPage() {
   const { can } = useAuth();
@@ -13,6 +13,7 @@ export function PurchaseBillsPage() {
     getRawMaterial,
     recordPurchaseBill,
     markBillPaid,
+    addRawMaterial,
   } = useErp();
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -21,9 +22,37 @@ export function PurchaseBillsPage() {
   const [paymentMode, setPaymentMode] = useState<PurchaseBill['paymentMode']>('UPI');
   const [isPaid, setIsPaid] = useState(true);
   const [fileName, setFileName] = useState('');
-  const [rmId, setRmId] = useState(rawMaterials[0]?.id ?? 'RM1');
+  const [rmId, setRmId] = useState(rawMaterials[0]?.id ?? '');
   const [qty, setQty] = useState('25');
   const [unitRate, setUnitRate] = useState(String(rawMaterials[0]?.latestRate ?? 260));
+
+  const [quickRmOpen, setQuickRmOpen] = useState(false);
+  const [quickRmCode, setQuickRmCode] = useState('');
+  const [quickRmName, setQuickRmName] = useState('');
+  const [quickRmUnit, setQuickRmUnit] = useState<RawMaterial['unit']>('kg');
+  const [savingQuickRm, setSavingQuickRm] = useState(false);
+
+  async function handleQuickAddRm() {
+    if (!quickRmCode.trim() || !quickRmName.trim()) return;
+    setSavingQuickRm(true);
+    try {
+      const created = await addRawMaterial({
+        code: quickRmCode,
+        name: quickRmName,
+        unit: quickRmUnit,
+        currentStock: 0,
+        latestRate: Number(unitRate) || 0,
+        reorderLevel: 10,
+      });
+      if (!created) return;
+      setRmId(created.id);
+      setQuickRmOpen(false);
+      setQuickRmCode('');
+      setQuickRmName('');
+    } finally {
+      setSavingQuickRm(false);
+    }
+  }
 
   const canView = can('pricing') !== 'none';
 
@@ -47,9 +76,10 @@ export function PurchaseBillsPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const effectiveRmId = rmId || rawMaterials[0]?.id || '';
     const q = Number(qty) || 0;
     const r = Number(unitRate) || 0;
-    if (q <= 0 || r < 0) return;
+    if (!effectiveRmId || q <= 0 || r < 0) return;
 
     const saved = await recordPurchaseBill({
       billNo: billNo.trim() || `BILL-${Math.floor(1000 + Math.random() * 8999)}`,
@@ -57,7 +87,7 @@ export function PurchaseBillsPage() {
       paymentMode,
       isPaid: paymentMode === 'Credit' ? isPaid : true,
       fileName: fileName || undefined,
-      items: [{ rawMaterialId: rmId, qty: q, unitRate: r }],
+      items: [{ rawMaterialId: effectiveRmId, qty: q, unitRate: r }],
     });
     if (!saved) return;
     setModalOpen(false);
@@ -121,6 +151,14 @@ export function PurchaseBillsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--line)]">
+            {purchaseBills.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-4 py-8 text-center text-xs text-[var(--mut)]">
+                  No purchase bills recorded yet. Click &quot;+ New Purchase Bill&quot; to record
+                  your first supplier bill.
+                </td>
+              </tr>
+            )}
             {purchaseBills.map((bill) => (
               <tr key={bill.id}>
                 <td className="px-4 py-3">
@@ -216,25 +254,44 @@ export function PurchaseBillsPage() {
 
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="sm:col-span-1">
-                <label className="block text-xs font-semibold text-[var(--ink2)]">
-                  Raw Material
-                </label>
-                <select
-                  value={rmId}
-                  onChange={(e) => {
-                    const nextId = e.target.value;
-                    setRmId(nextId);
-                    const rm = getRawMaterial(nextId);
-                    if (rm) setUnitRate(String(rm.latestRate));
-                  }}
-                  className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-2.5 py-2 text-xs text-[var(--ink)]"
-                >
-                  {rawMaterials.map((rm) => (
-                    <option key={rm.id} value={rm.id}>
-                      {rm.name} ({rm.unit})
-                    </option>
-                  ))}
-                </select>
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-semibold text-[var(--ink2)]">
+                    Raw Material
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setQuickRmOpen((v) => !v)}
+                    className="text-[11px] font-bold text-[var(--pri)] hover:underline"
+                  >
+                    {quickRmOpen ? 'Close' : '+ Add Material'}
+                  </button>
+                </div>
+                {rawMaterials.length === 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setQuickRmOpen(true)}
+                    className="mt-1 w-full rounded-xl border border-dashed border-[var(--pri)] bg-[var(--pri-50)]/40 px-2.5 py-2 text-xs font-semibold text-[var(--pri)]"
+                  >
+                    + Add Raw Material First
+                  </button>
+                ) : (
+                  <select
+                    value={rmId || rawMaterials[0]?.id || ''}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setRmId(nextId);
+                      const rm = getRawMaterial(nextId);
+                      if (rm) setUnitRate(String(rm.latestRate));
+                    }}
+                    className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-2.5 py-2 text-xs text-[var(--ink)]"
+                  >
+                    {rawMaterials.map((rm) => (
+                      <option key={rm.id} value={rm.id}>
+                        {rm.name} ({rm.unit})
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[var(--ink2)]">Qty</label>
@@ -263,6 +320,49 @@ export function PurchaseBillsPage() {
                 />
               </div>
             </div>
+
+            {quickRmOpen && (
+              <div className="space-y-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-3">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--pri)]">
+                  Quick Add Raw Material
+                </p>
+                <div className="grid grid-cols-4 gap-2">
+                  <input
+                    type="text"
+                    placeholder="Code (KAT)"
+                    value={quickRmCode}
+                    onChange={(e) => setQuickRmCode(e.target.value)}
+                    className="rounded-lg border border-[var(--line)] bg-[var(--card)] px-2.5 py-1.5 font-mono text-xs uppercase"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Material Name"
+                    value={quickRmName}
+                    onChange={(e) => setQuickRmName(e.target.value)}
+                    className="col-span-2 rounded-lg border border-[var(--line)] bg-[var(--card)] px-2.5 py-1.5 text-xs"
+                  />
+                  <select
+                    value={quickRmUnit}
+                    onChange={(e) => setQuickRmUnit(e.target.value as RawMaterial['unit'])}
+                    className="rounded-lg border border-[var(--line)] bg-[var(--card)] px-2 py-1.5 text-xs"
+                  >
+                    <option value="kg">kg</option>
+                    <option value="L">L</option>
+                    <option value="pc">pc</option>
+                  </select>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={savingQuickRm || !quickRmCode.trim() || !quickRmName.trim()}
+                    onClick={handleQuickAddRm}
+                    className="rounded-lg bg-[var(--pri)] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                  >
+                    {savingQuickRm ? 'Saving...' : 'Save Material'}
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-3">
               <div>

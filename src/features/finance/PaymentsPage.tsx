@@ -106,6 +106,13 @@ export function PaymentsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--line)]">
+            {visibleInvoices.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-4 py-8 text-center text-xs text-[var(--mut)]">
+                  No open invoices or pending dues yet.
+                </td>
+              </tr>
+            )}
             {visibleInvoices.map((inv) => {
               const party = getParty(inv.partyId);
               const due = Math.max(0, inv.totalAmount - inv.paidAmount);
@@ -158,6 +165,11 @@ export function PaymentsPage() {
       <section className="space-y-3">
         <h2 className="font-display text-base font-bold text-[var(--ink)]">Recent Receipts</h2>
         <div className="space-y-2">
+          {payments.length === 0 && (
+            <div className="rounded-2xl border border-[var(--line)] bg-[var(--card)] px-4 py-6 text-center text-xs text-[var(--mut)]">
+              No payment receipts recorded yet.
+            </div>
+          )}
           {payments.map((p) => {
             const party = getParty(p.partyId);
             return (

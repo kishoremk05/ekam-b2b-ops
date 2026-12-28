@@ -92,6 +92,14 @@ export function InvoicesPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--line)]">
+            {filtered.length === 0 && (
+              <tr>
+                <td colSpan={5} className="px-4 py-8 text-center text-xs text-[var(--mut)]">
+                  No GST invoices generated yet. Invoices appear automatically when orders are
+                  dispatched.
+                </td>
+              </tr>
+            )}
             {filtered.map((inv) => {
               const party = getParty(inv.partyId);
               return (

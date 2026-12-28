@@ -1,12 +1,45 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ClipboardCheck, Package, Receipt } from 'lucide-react';
+import { AlertTriangle, ClipboardCheck, Package, Plus, Receipt, X } from 'lucide-react';
 import { useAuth } from '../../app/AuthContext';
 import { useErp } from '../../lib/erpStore';
 import { formatINR } from '../../lib/formatters';
+import type { RawMaterial } from '../../types/erp';
 
 export function RawMaterialsPage() {
   const { can } = useAuth();
-  const { rawMaterials } = useErp();
+  const { rawMaterials, addRawMaterial } = useErp();
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [rmCode, setRmCode] = useState('');
+  const [rmName, setRmName] = useState('');
+  const [rmUnit, setRmUnit] = useState<RawMaterial['unit']>('kg');
+  const [rmStock, setRmStock] = useState('0');
+  const [rmRate, setRmRate] = useState('200');
+  const [rmReorder, setRmReorder] = useState('20');
+  const [savingRm, setSavingRm] = useState(false);
+
+  async function handleAddRm(e: React.FormEvent) {
+    e.preventDefault();
+    if (!rmCode.trim() || !rmName.trim()) return;
+    setSavingRm(true);
+    try {
+      const created = await addRawMaterial({
+        code: rmCode,
+        name: rmName,
+        unit: rmUnit,
+        currentStock: Number(rmStock) || 0,
+        latestRate: Number(rmRate) || 0,
+        reorderLevel: Number(rmReorder) || 0,
+      });
+      if (!created) return;
+      setModalOpen(false);
+      setRmCode('');
+      setRmName('');
+    } finally {
+      setSavingRm(false);
+    }
+  }
 
   const showRates = can('pricing') !== 'none';
   const lowItems = rawMaterials.filter((rm) => rm.currentStock <= rm.reorderLevel);
@@ -25,7 +58,15 @@ export function RawMaterialsPage() {
         </div>
 
         {showRates && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--card)] px-3.5 py-2 text-xs font-semibold text-[var(--pri)] hover:border-[var(--pri)]"
+            >
+              <Plus className="h-4 w-4" />
+              Add Raw Material
+            </button>
             <Link
               to="/audit"
               className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--card)] px-3.5 py-2 text-xs font-semibold text-[var(--ink)] hover:border-[var(--pri)]"
@@ -69,6 +110,28 @@ export function RawMaterialsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--line)]">
+            {rawMaterials.length === 0 && (
+              <tr>
+                <td
+                  colSpan={showRates ? 6 : 4}
+                  className="px-4 py-8 text-center text-xs text-[var(--mut)]"
+                >
+                  No raw materials added yet.
+                  {showRates && (
+                    <>
+                      {' '}
+                      <button
+                        type="button"
+                        onClick={() => setModalOpen(true)}
+                        className="font-semibold text-[var(--pri)] hover:underline"
+                      >
+                        + Add Raw Material
+                      </button>
+                    </>
+                  )}
+                </td>
+              </tr>
+            )}
             {rawMaterials.map((rm) => {
               const low = rm.currentStock <= rm.reorderLevel;
               return (
@@ -117,6 +180,119 @@ export function RawMaterialsPage() {
           </tbody>
         </table>
       </div>
+
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-[var(--line)] bg-[var(--card)] p-5 shadow-xl">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="font-display text-base font-bold text-[var(--ink)]">
+                Add Raw Material
+              </h3>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="rounded-lg p-1 text-[var(--mut)] hover:text-[var(--ink)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleAddRm} className="space-y-3">
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--ink2)]">Code</label>
+                  <input
+                    type="text"
+                    required
+                    value={rmCode}
+                    onChange={(e) => setRmCode(e.target.value)}
+                    placeholder="e.g. KAT"
+                    className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 font-mono text-sm uppercase"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-xs font-semibold text-[var(--ink2)]">
+                    Material Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={rmName}
+                    onChange={(e) => setRmName(e.target.value)}
+                    placeholder="e.g. Kataifi Pastry Shreds"
+                    className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-4 gap-2.5">
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--ink2)]">Unit</label>
+                  <select
+                    value={rmUnit}
+                    onChange={(e) => setRmUnit(e.target.value as RawMaterial['unit'])}
+                    className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-2.5 py-2 text-sm"
+                  >
+                    <option value="kg">kg</option>
+                    <option value="L">L</option>
+                    <option value="pc">pc</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--ink2)]">Opening</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    required
+                    value={rmStock}
+                    onChange={(e) => setRmStock(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-2.5 py-2 font-mono text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--ink2)]">Rate (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.5"
+                    required
+                    value={rmRate}
+                    onChange={(e) => setRmRate(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-2.5 py-2 font-mono text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--ink2)]">Reorder</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    required
+                    value={rmReorder}
+                    onChange={(e) => setRmReorder(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-2.5 py-2 font-mono text-sm"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="rounded-xl border border-[var(--line)] px-4 py-2 text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingRm}
+                  className="rounded-xl bg-[var(--pri)] px-4 py-2 text-xs font-bold text-white disabled:opacity-60"
+                >
+                  {savingRm ? 'Saving...' : 'Save Material'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
