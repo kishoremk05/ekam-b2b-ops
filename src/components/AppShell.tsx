@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -117,6 +117,17 @@ export const AppShell: React.FC = () => {
     setOpenGroups((prev) => ({ ...prev, [group]: !prev[group] }));
   }
 
+  useEffect(() => {
+    const activeGroup = NAV_GROUPS.find((grp) =>
+      grp.items.some((item) => location.pathname === item.to),
+    );
+    if (activeGroup && activeGroup.group !== 'Start') {
+      setOpenGroups((prev) =>
+        prev[activeGroup.group] ? prev : { ...prev, [activeGroup.group]: true },
+      );
+    }
+  }, [location.pathname]);
+
   const liveBadges: Record<string, number> = {
     '/orders': visibleOrders.filter((o) => o.stage < 4).length,
     '/wa': visibleDrafts.filter((d) => d.status === 'pending').length,
@@ -177,8 +188,7 @@ export const AppShell: React.FC = () => {
           {NAV_GROUPS.map((grp) => {
             const visibleItems = grp.items.filter((item) => canAccessRoute(item.to, can));
             if (visibleItems.length === 0) return null;
-            const hasActive = visibleItems.some((item) => location.pathname === item.to);
-            const isOpen = grp.group === 'Start' || hasActive || openGroups[grp.group];
+            const isOpen = grp.group === 'Start' || Boolean(openGroups[grp.group]);
             return (
               <div key={grp.group} className="pt-2">
                 {grp.group === 'Start' ? (

@@ -25,7 +25,9 @@ export function OrderDetailPage() {
     getParty,
     getPartyDisplayName,
     getProduct,
+    getOrderInvoice,
     advanceOrderStage,
+    dispatchOrder,
     showToast,
   } = useErp();
 
@@ -51,6 +53,7 @@ export function OrderDetailPage() {
   }
 
   const party = getParty(order.partyId);
+  const orderInvoice = getOrderInvoice(order.id);
   const showPricing = can('pricing') !== 'none';
   const canAdvance =
     order.stage < 4 &&
@@ -108,6 +111,23 @@ export function OrderDetailPage() {
             <ExternalLink className="h-3.5 w-3.5" />
             Open Tracker
           </Link>
+          {order.stage >= 3 && !orderInvoice && can('invoices_payments') !== 'none' && (
+            <button
+              type="button"
+              onClick={() =>
+                dispatchOrder({
+                  orderId: order.id,
+                  mode: 'Local',
+                  operatorName: 'Direct Dispatch',
+                  vehicleNo: 'N/A',
+                  roomTempHours: 4,
+                })
+              }
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--pis)] px-3.5 py-2 text-xs font-semibold text-white transition hover:opacity-95"
+            >
+              Generate GST Invoice
+            </button>
+          )}
           {canAdvance && (
             <button
               type="button"

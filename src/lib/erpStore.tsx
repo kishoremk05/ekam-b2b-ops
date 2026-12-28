@@ -1220,6 +1220,21 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const target = orders.find((o) => o.id === orderId);
     if (!target || target.stage >= 4) return false;
     const nextStage = (target.stage + 1) as OrderStage;
+
+    if (nextStage === 3 && !getOrderInvoice(orderId)) {
+      const party = getParty(target.partyId);
+      const pref = (party?.dispatchPreference ?? '').toLowerCase();
+      const mode = pref.includes('bus') ? 'Bus' : pref.includes('train') ? 'Train' : 'Local';
+      dispatchOrder({
+        orderId,
+        mode,
+        operatorName: 'Direct Dispatch',
+        vehicleNo: 'N/A',
+        roomTempHours: 4,
+        actorName: user.name,
+      });
+    }
+
     if (supabase) {
       const { data, error } = await supabase
         .from('orders')
@@ -1460,7 +1475,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (supabase) {
       void (async () => {
-        await supabase.rpc('dispatch_order', {
+        const { error } = await supabase.rpc('dispatch_order', {
           p_order_id: input.orderId,
           p_mode: input.mode,
           p_operator_name: input.operatorName,
@@ -1470,6 +1485,9 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           p_room_temp_hours: input.roomTempHours ?? 4,
           p_actor_name: actor,
         });
+        if (error) {
+          showToast(`Dispatch/Invoice error: ${error.message}`);
+        }
         await refreshAll();
       })();
     }
