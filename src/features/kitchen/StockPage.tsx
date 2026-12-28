@@ -12,12 +12,36 @@ const FREEZER_UNITS = [
 
 export function StockPage() {
   const { can } = useAuth();
-  const { products, lots, freezerLogs, getProduct, logFreezerTemp, addProduct } = useErp();
+  const { products, lots, freezerLogs, getProduct, logFreezerTemp, addProduct, restockProduct } =
+    useErp();
 
   const canManageProducts = can('production') === 'full' || can('pricing') === 'full';
   const [unitName, setUnitName] = useState(FREEZER_UNITS[0]);
   const [tempC, setTempC] = useState('-18.2');
   const [notes, setNotes] = useState('');
+
+  const [restockTarget, setRestockTarget] = useState<Product | null>(null);
+  const [restockQty, setRestockQty] = useState('50');
+  const [restockMin, setRestockMin] = useState('30');
+  const [restockDays, setRestockDays] = useState('45');
+  const [savingRestock, setSavingRestock] = useState(false);
+
+  async function handleRestockSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!restockTarget) return;
+    setSavingRestock(true);
+    try {
+      const ok = await restockProduct({
+        productId: restockTarget.id,
+        qtyToAdd: Number(restockQty) || 0,
+        minReadyStock: Number(restockMin) || 0,
+        shelfDays: Number(restockDays) || 45,
+      });
+      if (ok) setRestockTarget(null);
+    } finally {
+      setSavingRestock(false);
+    }
+  }
 
   const [skuModalOpen, setSkuModalOpen] = useState(false);
   const [skuCode, setSkuCode] = useState('');
@@ -121,6 +145,20 @@ export function StockPage() {
                 </span>
                 <span className="text-xs text-[var(--mut)]">Min {prod.minReadyStock}</span>
               </div>
+              {canManageProducts && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRestockTarget(prod);
+                    setRestockQty('50');
+                    setRestockMin(String(prod.minReadyStock));
+                    setRestockDays('45');
+                  }}
+                  className="mt-3 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] py-1.5 text-xs font-bold text-[var(--pri)] transition hover:border-[var(--pri)] hover:bg-[var(--pri-50)]/40"
+                >
+                  + Update / Restock
+                </button>
+              )}
             </div>
           );
         })}
@@ -266,6 +304,87 @@ export function StockPage() {
           </div>
         </section>
       </div>
+
+      {restockTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-[var(--line)] bg-[var(--card)] p-5 shadow-xl">
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-base font-bold text-[var(--ink)]">
+                  Update / Restock {restockTarget.code}
+                </h3>
+                <p className="text-xs text-[var(--mut)]">{restockTarget.name}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRestockTarget(null)}
+                className="rounded-lg p-1 text-[var(--mut)] hover:text-[var(--ink)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleRestockSubmit} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-[var(--ink2)]">
+                  Add Stock Qty ({restockTarget.unit})
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  required
+                  value={restockQty}
+                  onChange={(e) => setRestockQty(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 font-mono text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--ink2)]">
+                    Min Ready Stock
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    value={restockMin}
+                    onChange={(e) => setRestockMin(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 font-mono text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--ink2)]">
+                    Shelf Life (Days)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={restockDays}
+                    onChange={(e) => setRestockDays(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 font-mono text-sm"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setRestockTarget(null)}
+                  className="rounded-xl border border-[var(--line)] px-4 py-2 text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingRestock}
+                  className="rounded-xl bg-[var(--pri)] px-4 py-2 text-xs font-bold text-white disabled:opacity-60"
+                >
+                  {savingRestock ? 'Updating...' : 'Save Stock'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {skuModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">

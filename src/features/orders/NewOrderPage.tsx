@@ -7,8 +7,10 @@ import {
   Check,
   CheckCircle2,
   PackageCheck,
+  Plus,
   RotateCcw,
   ShoppingBag,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../../app/AuthContext';
 import { useErp } from '../../lib/erpStore';
@@ -28,9 +30,51 @@ export function NewOrderPage() {
     getParty,
     getPartyDisplayName,
     getEffectiveRate,
+    addParty,
     createOrder,
     showToast,
   } = useErp();
+
+  const [partyModalOpen, setPartyModalOpen] = useState(false);
+  const [newPartyName, setNewPartyName] = useState('');
+  const [newPartyType, setNewPartyType] = useState('Cafe');
+  const [newPartyCity, setNewPartyCity] = useState('Lucknow');
+  const [newPartyArea, setNewPartyArea] = useState('');
+  const [newPartyContact, setNewPartyContact] = useState('');
+  const [newPartyPhone, setNewPartyPhone] = useState('');
+  const [savingParty, setSavingParty] = useState(false);
+
+  async function handleQuickAddParty(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newPartyName.trim()) return;
+    setSavingParty(true);
+    try {
+      const created = await addParty({
+        name: newPartyName.trim(),
+        businessType: newPartyType,
+        city: newPartyCity.trim() || 'Lucknow',
+        area: newPartyArea.trim() || '-',
+        contactName: newPartyContact.trim() || 'Manager',
+        phone: newPartyPhone.trim(),
+        creditDays: 7,
+        usualCadenceDays: 7,
+        dispatchPreference:
+          (newPartyCity.trim() || 'Lucknow') === 'Lucknow'
+            ? 'Local delivery'
+            : `Bus - ${newPartyCity.trim()}`,
+      });
+      if (!created) return;
+      setPartyId(created.id);
+      setChargesEdited(false);
+      setPartyModalOpen(false);
+      setNewPartyName('');
+      setNewPartyArea('');
+      setNewPartyContact('');
+      setNewPartyPhone('');
+    } finally {
+      setSavingParty(false);
+    }
+  }
 
   const showPricing = can('pricing') !== 'none';
   const canCreateOrder = can('orders') === 'full' || can('orders') === 'city';
@@ -244,9 +288,19 @@ export function NewOrderPage() {
       {step === 1 && (
         <div className="space-y-5 rounded-2xl border border-[var(--line)] bg-[var(--card)] p-5">
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-[var(--mut)]">
-              Select Party ({visibleParties.length} accessible)
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="block text-xs font-bold uppercase tracking-wider text-[var(--mut)]">
+                Select Party ({visibleParties.length} accessible)
+              </label>
+              <button
+                type="button"
+                onClick={() => setPartyModalOpen(true)}
+                className="inline-flex items-center gap-1 rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-1.5 text-xs font-bold text-[var(--pri)] transition hover:border-[var(--pri)] hover:bg-[var(--pri-50)]/40"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Party
+              </button>
+            </div>
             <div className="mt-2 grid gap-2.5 sm:grid-cols-2">
               {visibleParties.map((p) => {
                 const selected = p.id === partyId;
@@ -695,6 +749,118 @@ export function NewOrderPage() {
               <CheckCircle2 className="h-4 w-4" />
               Place Order
             </button>
+          </div>
+        </div>
+      )}
+
+      {partyModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-[var(--line)] bg-[var(--card)] p-5 shadow-xl">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="font-display text-base font-bold text-[var(--ink)]">
+                Quick Add Party
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPartyModalOpen(false)}
+                className="rounded-lg p-1 text-[var(--mut)] hover:text-[var(--ink)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleQuickAddParty} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-[var(--ink2)]">
+                  Party / Business Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newPartyName}
+                  onChange={(e) => setNewPartyName(e.target.value)}
+                  placeholder="e.g. Royal Kunafa Cafe"
+                  className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--ink2)]">Type</label>
+                  <select
+                    value={newPartyType}
+                    onChange={(e) => setNewPartyType(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm"
+                  >
+                    <option value="Cafe">Cafe</option>
+                    <option value="Restaurant">Restaurant</option>
+                    <option value="Bakery">Bakery</option>
+                    <option value="Caterer">Caterer</option>
+                    <option value="Distributor">Distributor</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--ink2)]">City</label>
+                  <input
+                    type="text"
+                    required
+                    value={newPartyCity}
+                    onChange={(e) => setNewPartyCity(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--ink2)]">Area</label>
+                  <input
+                    type="text"
+                    value={newPartyArea}
+                    onChange={(e) => setNewPartyArea(e.target.value)}
+                    placeholder="e.g. Gomti Nagar"
+                    className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--ink2)]">
+                    Contact Name
+                  </label>
+                  <input
+                    type="text"
+                    value={newPartyContact}
+                    onChange={(e) => setNewPartyContact(e.target.value)}
+                    placeholder="e.g. Manager"
+                    className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[var(--ink2)]">
+                  WhatsApp / Phone
+                </label>
+                <input
+                  type="text"
+                  value={newPartyPhone}
+                  onChange={(e) => setNewPartyPhone(e.target.value)}
+                  placeholder="+91 98XXXXXXXX"
+                  className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPartyModalOpen(false)}
+                  className="rounded-xl border border-[var(--line)] px-4 py-2 text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingParty}
+                  className="rounded-xl bg-[var(--pri)] px-4 py-2 text-xs font-bold text-white disabled:opacity-60"
+                >
+                  {savingParty ? 'Saving...' : 'Save & Select Party'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

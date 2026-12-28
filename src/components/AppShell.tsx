@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   AlertTriangle,
   Bell,
@@ -51,8 +51,6 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
     group: 'Start',
     items: [
       { to: '/today', label: 'Today', icon: Home },
-      { to: '/escalations', label: 'Follow-ups & escalations', icon: Bell },
-      { to: '/ask', label: 'Ask Ekam', icon: Sparkles },
     ],
   },
   {
@@ -91,6 +89,8 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
   {
     group: 'Setup',
     items: [
+      { to: '/escalations', label: 'Follow-ups & escalations', icon: Bell },
+      { to: '/ask', label: 'Ask Ekam', icon: Sparkles },
       { to: '/team', label: 'Team & access', icon: ShieldCheck, perm: 'team' },
       { to: '/settings', label: 'Settings', icon: Settings, perm: 'team' },
       { to: '/m', label: 'Floor phone app', icon: Smartphone },
@@ -101,9 +101,21 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
 export const AppShell: React.FC = () => {
   const { user, role, theme, toggleTheme, signOut, can } = useAuth();
   const { visibleOrders, visibleDrafts, visibleComplaints, escalations } = useErp();
+  const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    Start: true,
+    'Sales & Parties': true,
+    Kitchen: false,
+    Money: false,
+    Setup: false,
+  });
+
+  function toggleGroup(group: string) {
+    setOpenGroups((prev) => ({ ...prev, [group]: !prev[group] }));
+  }
 
   const liveBadges: Record<string, number> = {
     '/orders': visibleOrders.filter((o) => o.stage < 4).length,
@@ -161,40 +173,59 @@ export const AppShell: React.FC = () => {
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-2.5 pb-4">
+        <nav className="flex-1 overflow-y-auto px-3 pb-5 space-y-1">
           {NAV_GROUPS.map((grp) => {
             const visibleItems = grp.items.filter((item) => canAccessRoute(item.to, can));
             if (visibleItems.length === 0) return null;
+            const hasActive = visibleItems.some((item) => location.pathname === item.to);
+            const isOpen = grp.group === 'Start' || hasActive || openGroups[grp.group];
             return (
-              <div key={grp.group}>
-                <div className="px-2.5 pt-3.5 pb-1 font-mono-code text-[10.5px] uppercase tracking-wider text-[var(--mut)]">
-                  {grp.group}
-                </div>
-                {visibleItems.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <NavLink
-                      key={item.to}
-                      to={item.to}
-                      onClick={() => setSidebarOpen(false)}
-                      className={({ isActive }) =>
-                        `relative flex items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-[13.5px] font-medium transition-colors ${
-                          isActive
-                            ? 'bg-[var(--pri-50)] text-[var(--pri-d)]'
-                            : 'text-[var(--ink2)] hover:bg-[var(--bg2)]'
-                        }`
-                      }
-                    >
-                      <Icon className="h-[17px] w-[17px] shrink-0" />
-                      <span className="truncate">{item.label}</span>
-                      {liveBadges[item.to] > 0 && (
-                        <span className="ml-auto rounded-full bg-[var(--bg2)] px-2 py-0.5 font-mono-code text-[11px] font-semibold text-[var(--mut)]">
-                          {liveBadges[item.to]}
-                        </span>
-                      )}
-                    </NavLink>
-                  );
-                })}
+              <div key={grp.group} className="pt-2">
+                {grp.group === 'Start' ? (
+                  <div className="px-2.5 pb-1 font-mono-code text-[10.5px] uppercase tracking-wider text-[var(--mut)]">
+                    {grp.group}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(grp.group)}
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 font-mono-code text-[10.5px] uppercase tracking-wider text-[var(--mut)] hover:bg-[var(--bg2)] hover:text-[var(--ink)]"
+                  >
+                    <span>{grp.group}</span>
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 transition-transform ${isOpen ? 'rotate-0' : '-rotate-90'}`}
+                    />
+                  </button>
+                )}
+                {isOpen && (
+                  <div className="mt-0.5 space-y-0.5">
+                    {visibleItems.map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <NavLink
+                          key={item.to}
+                          to={item.to}
+                          onClick={() => setSidebarOpen(false)}
+                          className={({ isActive }) =>
+                            `relative flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-[13.5px] font-medium transition-colors ${
+                              isActive
+                                ? 'bg-[var(--pri-50)] font-semibold text-[var(--pri-d)]'
+                                : 'text-[var(--ink2)] hover:bg-[var(--bg2)]'
+                            }`
+                          }
+                        >
+                          <Icon className="h-[17px] w-[17px] shrink-0" />
+                          <span className="truncate">{item.label}</span>
+                          {liveBadges[item.to] > 0 && (
+                            <span className="ml-auto rounded-full bg-[var(--bg2)] px-2 py-0.5 font-mono-code text-[11px] font-semibold text-[var(--mut)]">
+                              {liveBadges[item.to]}
+                            </span>
+                          )}
+                        </NavLink>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             );
           })}

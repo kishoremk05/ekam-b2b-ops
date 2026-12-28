@@ -176,6 +176,12 @@ interface ErpStoreValue {
     readyStock: number;
     gstRate: number;
   }) => Promise<Product | null>;
+  restockProduct: (input: {
+    productId: string;
+    qtyToAdd: number;
+    minReadyStock?: number;
+    shelfDays?: number;
+  }) => Promise<boolean>;
   upsertPartyRate: (partyId: string, productId: string, customRate: number, pkgPerUnit?: number, transportOrder?: number) => void;
   applyFlatDiscount: (partyId: string, discountPct: number) => void;
   createOrder: (input: CreateOrderInput) => Order;
@@ -945,6 +951,65 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setProducts((prev) => [...prev, created]);
     showToast(`SKU ${cleanCode} (${cleanName}) added`);
     return created;
+  };
+
+  const restockProduct = async (input: {
+    productId: string;
+    qtyToAdd: number;
+    minReadyStock?: number;
+    shelfDays?: number;
+  }): Promise<boolean> => {
+    const prod = getProduct(input.productId);
+    if (!prod) return false;
+    const qty = Math.max(0, Number(input.qtyToAdd) || 0);
+    const shelfDays = Math.max(1, Number(input.shelfDays) || 45);
+
+    if (supabase) {
+      if (input.minReadyStock !== undefined && input.minReadyStock !== prod.minReadyStock) {
+        const { error: prodErr } = await supabase
+          .from('products')
+          .update({ min_ready_stock: Math.max(0, input.minReadyStock) })
+          .eq('id', input.productId);
+        if (prodErr) {
+          showToast(`Failed to update SKU: ${prodErr.message}`);
+          return false;
+        }
+      }
+
+      if (qty > 0) {
+        const lotCode = `${prod.code}-RST-${Date.now().toString().slice(-4)}`;
+        const { error: lotErr } = await supabase.from('finished_stock_lots').insert({
+          product_id: input.productId,
+          lot_code: lotCode,
+          qty_initial: qty,
+          qty_remaining: qty,
+          made_at: new Date().toISOString(),
+          best_before_at: new Date(Date.now() + shelfDays * 86400_000).toISOString(),
+        });
+        if (lotErr) {
+          showToast(`Failed to add stock lot: ${lotErr.message}`);
+          return false;
+        }
+      }
+
+      await refreshAll();
+    } else {
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.id !== input.productId
+            ? p
+            : {
+                ...p,
+                readyStock: p.readyStock + qty,
+                minReadyStock:
+                  input.minReadyStock !== undefined ? input.minReadyStock : p.minReadyStock,
+              },
+        ),
+      );
+    }
+
+    showToast(`Updated stock for ${prod.code} (+${qty} ${prod.unit})`);
+    return true;
   };
 
   const upsertPartyRate = (
@@ -1824,6 +1889,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         getEffectiveRate,
         addParty,
         addProduct,
+        restockProduct,
         upsertPartyRate,
         applyFlatDiscount,
         createOrder,
