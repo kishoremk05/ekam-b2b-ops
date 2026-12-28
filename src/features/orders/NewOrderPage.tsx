@@ -373,6 +373,17 @@ export function NewOrderPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--line)] bg-[var(--card)]">
+                {products.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-6 text-center text-xs text-[var(--mut)]">
+                      No SKUs found.{' '}
+                      <Link to="/stock" className="font-semibold text-[var(--pri)] hover:underline">
+                        Add Products / SKUs in Ready Stock
+                      </Link>{' '}
+                      first.
+                    </td>
+                  </tr>
+                )}
                 {products.map((product) => {
                   const qty = quantities[product.id] ?? 0;
                   const eff = partyId

@@ -165,10 +165,21 @@ interface ErpStoreValue {
   getPartyDisplayName: (party?: Party) => string;
   getEffectiveRate: (partyId: string, productId: string) => { rate: number; isCustom: boolean; pkgPerUnit: number; transportDefault: number };
   addParty: (input: AddPartyInput) => Promise<Party | null>;
+  addProduct: (input: {
+    code: string;
+    name: string;
+    unit: Product['unit'];
+    packSize: string;
+    basePrice: number;
+    moq: number;
+    minReadyStock: number;
+    readyStock: number;
+    gstRate: number;
+  }) => Promise<Product | null>;
   upsertPartyRate: (partyId: string, productId: string, customRate: number, pkgPerUnit?: number, transportOrder?: number) => void;
   applyFlatDiscount: (partyId: string, discountPct: number) => void;
   createOrder: (input: CreateOrderInput) => Order;
-  advanceOrderStage: (orderId: string) => void;
+  advanceOrderStage: (orderId: string) => Promise<boolean>;
   getOrderByToken: (token: string) => Order | undefined;
   enterProduction: (input: EnterProductionInput) => ProductionEntry | null;
   updateRecipeItem: (recipeId: string, rawMaterialId: string, qtyPerUnit: number) => void;
@@ -294,6 +305,12 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         supabase.from('escalation_instances').select('*').order('triggered_at', { ascending: false }),
       ]);
 
+      const lotStockByProduct = new Map<string, number>();
+      for (const lot of lotRes.data ?? []) {
+        const pid = lot.product_id as string;
+        lotStockByProduct.set(pid, (lotStockByProduct.get(pid) ?? 0) + Number(lot.qty_remaining ?? 0));
+      }
+
       if (prodRes.data) {
         setProducts(
           prodRes.data.map((p) => ({
@@ -305,7 +322,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             basePrice: Number(p.base_price ?? 0),
             moq: Number(p.moq ?? 1),
             minReadyStock: Number(p.min_ready_stock ?? 0),
-            readyStock: Number(p.ready_stock ?? 0),
+            readyStock: Number(p.ready_stock ?? lotStockByProduct.get(p.id) ?? 0),
             gstRate: Number(p.gst_rate ?? 5),
           })),
         );
@@ -849,6 +866,87 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return newParty;
   };
 
+  const addProduct = async (input: {
+    code: string;
+    name: string;
+    unit: Product['unit'];
+    packSize: string;
+    basePrice: number;
+    moq: number;
+    minReadyStock: number;
+    readyStock: number;
+    gstRate: number;
+  }): Promise<Product | null> => {
+    const cleanCode = input.code.trim().toUpperCase();
+    const cleanName = input.name.trim();
+    if (!cleanCode || !cleanName) return null;
+
+    if (supabase) {
+      const { data, error } = await supabase
+        .from('products')
+        .insert({
+          code: cleanCode,
+          name: cleanName,
+          unit: input.unit,
+          pack_size: input.packSize.trim() || null,
+          base_price: input.basePrice,
+          moq: input.moq,
+          min_ready_stock: input.minReadyStock,
+          gst_rate: input.gstRate,
+          is_active: true,
+        })
+        .select()
+        .single();
+
+      if (error || !data) {
+        showToast(`Failed to add SKU: ${error?.message ?? 'Permission denied'}`);
+        return null;
+      }
+
+      if (input.readyStock > 0) {
+        await supabase.from('finished_stock_lots').insert({
+          product_id: data.id,
+          lot_code: `${cleanCode}-OPEN-${Date.now().toString().slice(-4)}`,
+          qty_initial: input.readyStock,
+          qty_remaining: input.readyStock,
+          made_at: new Date().toISOString(),
+          best_before_at: new Date(Date.now() + 45 * 86400_000).toISOString(),
+        });
+      }
+
+      await refreshAll();
+      showToast(`SKU ${cleanCode} (${cleanName}) added`);
+      return {
+        id: data.id,
+        code: data.code,
+        name: data.name,
+        unit: (data.unit as Product['unit']) ?? input.unit,
+        packSize: data.pack_size ?? '',
+        basePrice: Number(data.base_price ?? input.basePrice),
+        moq: Number(data.moq ?? input.moq),
+        minReadyStock: Number(data.min_ready_stock ?? input.minReadyStock),
+        readyStock: input.readyStock,
+        gstRate: Number(data.gst_rate ?? input.gstRate),
+      };
+    }
+
+    const created: Product = {
+      id: crypto.randomUUID(),
+      code: cleanCode,
+      name: cleanName,
+      unit: input.unit,
+      packSize: input.packSize.trim(),
+      basePrice: input.basePrice,
+      moq: input.moq,
+      minReadyStock: input.minReadyStock,
+      readyStock: input.readyStock,
+      gstRate: input.gstRate,
+    };
+    setProducts((prev) => [...prev, created]);
+    showToast(`SKU ${cleanCode} (${cleanName}) added`);
+    return created;
+  };
+
   const upsertPartyRate = (
     partyId: string,
     productId: string,
@@ -984,10 +1082,22 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return newOrder;
   };
 
-  const advanceOrderStage = (orderId: string) => {
+  const advanceOrderStage = async (orderId: string): Promise<boolean> => {
     const target = orders.find((o) => o.id === orderId);
-    if (!target || target.stage >= 4) return;
+    if (!target || target.stage >= 4) return false;
     const nextStage = (target.stage + 1) as OrderStage;
+    if (supabase) {
+      const { data, error } = await supabase
+        .from('orders')
+        .update({ stage: nextStage })
+        .eq('id', orderId)
+        .select('id, stage')
+        .single();
+      if (error || !data) {
+        showToast(`Failed to update order stage: ${error?.message ?? 'Permission denied'}`);
+        return false;
+      }
+    }
     setOrders((prev) =>
       prev.map((o) =>
         o.id !== orderId
@@ -999,10 +1109,8 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             },
       ),
     );
-    if (supabase) {
-      void supabase.from('orders').update({ stage: nextStage }).eq('id', orderId);
-    }
     showToast(`Order moved to ${STAGE_LABELS[nextStage]}`);
+    return true;
   };
 
   const getRecipeCost = (productId: string) => {
@@ -1715,6 +1823,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         getPartyDisplayName,
         getEffectiveRate,
         addParty,
+        addProduct,
         upsertPartyRate,
         applyFlatDiscount,
         createOrder,

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -28,6 +29,7 @@ export function OrderDetailPage() {
     showToast,
   } = useErp();
 
+  const [advancing, setAdvancing] = useState(false);
   const order = visibleOrders.find((o) => o.id === id);
 
   if (!order) {
@@ -109,10 +111,20 @@ export function OrderDetailPage() {
           {canAdvance && (
             <button
               type="button"
-              onClick={() => advanceOrderStage(order.id)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--pri)] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[var(--pri-d)]"
+              disabled={advancing}
+              onClick={async () => {
+                setAdvancing(true);
+                try {
+                  await advanceOrderStage(order.id);
+                } finally {
+                  setAdvancing(false);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--pri)] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[var(--pri-d)] disabled:opacity-60"
             >
-              Move to {STAGE_LABELS[(order.stage + 1) as OrderStage]}
+              {advancing
+                ? 'Updating...'
+                : `Move to ${STAGE_LABELS[(order.stage + 1) as OrderStage]}`}
               <ArrowRight className="h-4 w-4" />
             </button>
           )}
