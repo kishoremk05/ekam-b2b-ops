@@ -54,14 +54,12 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
     ],
   },
   {
-    group: 'Sales & Parties',
+    group: 'Sales & Orders',
     items: [
       { to: '/orders', label: 'Orders', icon: ShoppingCart, perm: 'orders' },
       { to: '/wa', label: 'WhatsApp desk', icon: MessageCircle, perm: 'orders' },
       { to: '/dispatch', label: 'Packing & dispatch', icon: Truck, perm: 'dispatch' },
-      { to: '/parties', label: 'Parties', icon: Users, perm: 'party_names' },
       { to: '/radar', label: 'Reorder radar', icon: Radar, perm: 'party_names' },
-      { to: '/leads', label: 'New parties (leads)', icon: Star, perm: 'leads' },
       { to: '/complaints', label: 'Complaints', icon: AlertTriangle, perm: 'orders' },
     ],
   },
@@ -89,6 +87,8 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
   {
     group: 'Setup',
     items: [
+      { to: '/parties', label: 'Parties', icon: Users, perm: 'party_names' },
+      { to: '/leads', label: 'New parties (leads)', icon: Star, perm: 'leads' },
       { to: '/escalations', label: 'Follow-ups & escalations', icon: Bell },
       { to: '/ask', label: 'Ask Ekam', icon: Sparkles },
       { to: '/team', label: 'Team & access', icon: ShieldCheck, perm: 'team' },
@@ -107,7 +107,7 @@ export const AppShell: React.FC = () => {
   const [search, setSearch] = useState('');
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     Start: true,
-    'Sales & Parties': true,
+    'Sales & Orders': true,
     Kitchen: false,
     Money: false,
     Setup: false,
