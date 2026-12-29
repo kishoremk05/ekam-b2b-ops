@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { parseWhatsappWithAi } from '../lib/opencodeAi.js';
 import { getSupabaseAdmin } from '../supabaseAdmin.js';
 
 export function classifyWhatsappText(body: string): {
@@ -134,9 +135,22 @@ export async function handleWhatsappWebhook(
 ): Promise<void> {
   const fromPhone = String(body.from ?? '');
   const text = String(body.text ?? '');
-  const { intent, parsedItems } = classifyWhatsappText(text);
-
   const supabase = getSupabaseAdmin();
+
+  let skuCatalog: { code: string; name: string }[] = [];
+  if (supabase) {
+    const { data: prodRows } = await supabase.from('products').select('code, name');
+    if (prodRows) {
+      skuCatalog = prodRows.map((r) => ({ code: String(r.code), name: String(r.name) }));
+    }
+  }
+
+  const aiParsed = await parseWhatsappWithAi(text, skuCatalog);
+  const fallback = classifyWhatsappText(text);
+  const intent = aiParsed?.intent ?? fallback.intent;
+  const parsedItems =
+    aiParsed && aiParsed.parsedItems.length > 0 ? aiParsed.parsedItems : fallback.parsedItems;
+
   if (!supabase) {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
@@ -179,8 +193,8 @@ export async function handleWhatsappWebhook(
       party_id: priv.party_id,
       complaint_type: 'WhatsApp AI Extracted Issue',
       category: 'Customer Quality / Transit Issue',
-      description: text,
-      severity: 'high',
+      description: aiParsed?.complaintSummary ? `${aiParsed.complaintSummary} — "${text}"` : text,
+      severity: aiParsed?.severity ?? 'high',
       status: 'open',
       assigned_to: 'Order Desk',
     });

@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { runRadarAndEscalationsJob } from './jobs/radarEscalations.js';
+import { handleAskEkamAi } from './routes/ai.js';
 import { handleVerifyFloorPin } from './routes/floor.js';
 import { handleInvoicePdf } from './routes/invoices.js';
 import { handleCreateStaffUser } from './routes/team.js';
@@ -56,6 +57,12 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/whatsapp/send') {
       const body = await readJsonBody(req);
       await handleWhatsappSend(body, res);
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/ai/ask') {
+      const body = await readJsonBody(req);
+      await handleAskEkamAi(body, res);
       return;
     }
 

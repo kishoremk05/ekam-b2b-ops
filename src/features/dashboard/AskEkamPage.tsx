@@ -18,9 +18,18 @@ const QUICK_PROMPTS = [
 
 export function AskEkamPage() {
   const { can } = useAuth();
-  const { askEkamQuery } = useErp();
+  const {
+    askEkamQuery,
+    visibleParties,
+    visibleOrders,
+    products,
+    rawMaterials,
+    visibleInvoices,
+    visibleComplaints,
+  } = useErp();
 
   const [input, setInput] = useState('');
+  const [asking, setAsking] = useState(false);
   const [history, setHistory] = useState<QaItem[]>([
     {
       q: 'Live ERP Summary',
@@ -42,12 +51,56 @@ export function AskEkamPage() {
     );
   }
 
-  function submitQuestion(question: string) {
+  async function submitQuestion(question: string) {
     const q = question.trim();
-    if (!q) return;
-    const answer = askEkamQuery(q);
-    setHistory((prev) => [...prev, { q, a: answer }]);
+    if (!q || asking) return;
     setInput('');
+    setAsking(true);
+
+    let answer = '';
+    try {
+      const apiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined) || '';
+      const snapshot = {
+        totalParties: visibleParties.length,
+        totalOrders: visibleOrders.length,
+        totalRevenueInclGst: visibleOrders.reduce((s, o) => s + o.totalAmount, 0),
+        belowMoqOrders: visibleOrders.filter((o) => o.moqFlag).map((o) => o.orderNo),
+        lowReadyStockSkus: products
+          .filter((p) => p.readyStock < p.minReadyStock)
+          .map((p) => ({ code: p.code, name: p.name, ready: p.readyStock, min: p.minReadyStock })),
+        lowRawMaterials: rawMaterials
+          .filter((rm) => rm.currentStock <= rm.reorderLevel)
+          .map((rm) => ({ code: rm.code, name: rm.name, stock: rm.currentStock, reorder: rm.reorderLevel })),
+        openComplaints: visibleComplaints
+          .filter((c) => c.status !== 'resolved')
+          .map((c) => ({ no: c.complaintNo, category: c.category, severity: c.severity })),
+        unpaidInvoicesTotal: visibleInvoices.reduce(
+          (s, i) => s + Math.max(0, i.totalAmount - i.paidAmount),
+          0,
+        ),
+      };
+
+      const res = await fetch(`${apiBase}/api/ai/ask`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: q, snapshot }),
+      });
+      if (res.ok) {
+        const payload = (await res.json()) as { answer?: string | null };
+        if (payload.answer) {
+          answer = payload.answer;
+        }
+      }
+    } catch {
+      // Fallback to deterministic query if server unreachable
+    } finally {
+      setAsking(false);
+    }
+
+    if (!answer) {
+      answer = askEkamQuery(q);
+    }
+    setHistory((prev) => [...prev, { q, a: answer }]);
   }
 
   return (
