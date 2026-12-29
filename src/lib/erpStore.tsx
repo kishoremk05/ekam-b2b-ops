@@ -196,6 +196,9 @@ interface ErpStoreValue {
   advanceOrderStage: (orderId: string) => Promise<boolean>;
   getOrderByToken: (token: string) => Order | undefined;
   enterProduction: (input: EnterProductionInput) => ProductionEntry | null;
+  createRecipeForProduct: (productId: string, overheadPerUnit?: number) => Promise<Recipe | null>;
+  addRecipeItem: (recipeId: string, rawMaterialId: string, qtyPerUnit: number) => Promise<boolean>;
+  removeRecipeItem: (recipeId: string, rawMaterialId: string) => Promise<boolean>;
   updateRecipeItem: (recipeId: string, rawMaterialId: string, qtyPerUnit: number) => void;
   updateRecipeOverhead: (recipeId: string, overheadPerUnit: number) => void;
   logFreezerTemp: (input: LogFreezerInput) => void;
@@ -1258,6 +1261,13 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             },
       ),
     );
+    if (nextStage === 1 || nextStage === 2) {
+      const stageMsg =
+        nextStage === 1
+          ? `Order ${target.orderNo} is Confirmed! We are preparing your batch. Track live: ${window.location.origin}/t/${target.trackingToken}`
+          : `Order ${target.orderNo} is Packed and ready for dispatch! Track live: ${window.location.origin}/t/${target.trackingToken}`;
+      sendWhatsappReply(target.partyId, stageMsg);
+    }
     showToast(`Order moved to ${STAGE_LABELS[nextStage]}`);
     return true;
   };
@@ -1332,6 +1342,119 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     showToast(`+${input.qtyProduced} ${prod.unit} ${prod.name} logged`);
     return entry;
+  };
+
+  const createRecipeForProduct = async (
+    productId: string,
+    overheadPerUnit = 8,
+  ): Promise<Recipe | null> => {
+    const existing = getRecipeForProduct(productId);
+    if (existing) return existing;
+
+    if (supabase) {
+      const { data, error } = await supabase
+        .from('recipes')
+        .insert({
+          product_id: productId,
+          version: 1,
+          overhead_per_unit: Math.max(0, overheadPerUnit),
+          is_active: true,
+        })
+        .select()
+        .single();
+
+      if (error || !data) {
+        showToast(`Failed to create recipe: ${error?.message ?? 'Permission denied'}`);
+        return null;
+      }
+
+      const created: Recipe = {
+        id: data.id,
+        productId: data.product_id,
+        version: Number(data.version ?? 1),
+        overheadPerUnit: Number(data.overhead_per_unit ?? overheadPerUnit),
+        items: [],
+      };
+      setRecipes((prev) => [...prev, created]);
+      showToast('BOM recipe created');
+      return created;
+    }
+
+    const created: Recipe = {
+      id: crypto.randomUUID(),
+      productId,
+      version: 1,
+      overheadPerUnit: Math.max(0, overheadPerUnit),
+      items: [],
+    };
+    setRecipes((prev) => [...prev, created]);
+    showToast('BOM recipe created');
+    return created;
+  };
+
+  const addRecipeItem = async (
+    recipeId: string,
+    rawMaterialId: string,
+    qtyPerUnit: number,
+  ): Promise<boolean> => {
+    const qty = Math.max(0.001, Number(qtyPerUnit) || 0);
+    if (!recipeId || !rawMaterialId || qty <= 0) return false;
+
+    if (supabase) {
+      const { error } = await supabase.from('recipe_items').upsert(
+        {
+          recipe_id: recipeId,
+          raw_material_id: rawMaterialId,
+          qty_per_unit: qty,
+        },
+        { onConflict: 'recipe_id,raw_material_id' },
+      );
+      if (error) {
+        showToast(`Failed to add ingredient: ${error.message}`);
+        return false;
+      }
+    }
+
+    setRecipes((prev) =>
+      prev.map((r) => {
+        if (r.id !== recipeId) return r;
+        const exists = r.items.some((it) => it.rawMaterialId === rawMaterialId);
+        return {
+          ...r,
+          items: exists
+            ? r.items.map((it) =>
+                it.rawMaterialId === rawMaterialId ? { ...it, qtyPerUnit: qty } : it,
+              )
+            : [...r.items, { rawMaterialId, qtyPerUnit: qty }],
+        };
+      }),
+    );
+    showToast('Ingredient saved to BOM');
+    return true;
+  };
+
+  const removeRecipeItem = async (recipeId: string, rawMaterialId: string): Promise<boolean> => {
+    if (supabase) {
+      const { error } = await supabase
+        .from('recipe_items')
+        .delete()
+        .eq('recipe_id', recipeId)
+        .eq('raw_material_id', rawMaterialId);
+      if (error) {
+        showToast(`Failed to remove ingredient: ${error.message}`);
+        return false;
+      }
+    }
+
+    setRecipes((prev) =>
+      prev.map((r) =>
+        r.id !== recipeId
+          ? r
+          : { ...r, items: r.items.filter((it) => it.rawMaterialId !== rawMaterialId) },
+      ),
+    );
+    showToast('Ingredient removed');
+    return true;
   };
 
   const updateRecipeItem = (recipeId: string, rawMaterialId: string, qtyPerUnit: number) => {
@@ -1668,7 +1791,16 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       lower.includes('thaw') ||
       lower.includes('damage') ||
       lower.includes('kharab') ||
-      lower.includes('short');
+      lower.includes('short') ||
+      lower.includes('missing') ||
+      lower.includes('less') ||
+      lower.includes('kam') ||
+      lower.includes('broken') ||
+      lower.includes('leak') ||
+      lower.includes('wrong') ||
+      lower.includes('complaint') ||
+      lower.includes('issue') ||
+      lower.includes('spoiled');
     const isStatus = lower.includes('status') || lower.includes('track') || lower.includes('kahan');
     const intent: WhatsappMessage['intent'] = isComplaint
       ? 'complaint'
@@ -1723,7 +1855,13 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         },
       ]);
     }
-    showToast('Incoming message processed');
+    showToast(
+      intent === 'complaint'
+        ? 'Complaint detected by AI & logged to Complaints'
+        : intent === 'order'
+          ? 'Order parsed into AI Order Drafts'
+          : 'Incoming message processed',
+    );
     return true;
   };
 
@@ -1984,6 +2122,9 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         advanceOrderStage,
         getOrderByToken,
         enterProduction,
+        createRecipeForProduct,
+        addRecipeItem,
+        removeRecipeItem,
         updateRecipeItem,
         updateRecipeOverhead,
         logFreezerTemp,

@@ -4,6 +4,7 @@ import { handleVerifyFloorPin } from './routes/floor.js';
 import { handleInvoicePdf } from './routes/invoices.js';
 import { handleCreateStaffUser } from './routes/team.js';
 import {
+  handleWhatsappSend,
   handleWhatsappVerify,
   handleWhatsappWebhook,
 } from './routes/whatsapp.js';
@@ -49,6 +50,12 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/whatsapp/webhook') {
       const body = await readJsonBody(req);
       await handleWhatsappWebhook(body, res);
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/whatsapp/send') {
+      const body = await readJsonBody(req);
+      await handleWhatsappSend(body, res);
       return;
     }
 

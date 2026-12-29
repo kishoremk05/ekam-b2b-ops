@@ -100,9 +100,18 @@ export function RecipesPage() {
                   </div>
                 </div>
               ) : (
-                <div className="mt-4 flex items-center justify-between border-t border-[var(--line)] pt-3 text-xs font-semibold text-[var(--pri)]">
-                  <span>View BOM quantities</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
+                <div className="mt-4 flex items-center justify-between border-t border-[var(--line)] pt-3 text-xs">
+                  <span className="text-[var(--mut)]">
+                    {recipe ? (
+                      `${recipe.items.length} ingredients`
+                    ) : (
+                      <span className="font-semibold text-[var(--pri)]">No BOM yet · Create</span>
+                    )}
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-semibold text-[var(--pri)] group-hover:underline">
+                    {recipe ? 'Open BOM' : 'Create BOM'}
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </span>
                 </div>
               )}
             </Link>

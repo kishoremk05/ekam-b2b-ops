@@ -30,6 +30,7 @@ export function NewOrderPage() {
     getParty,
     getPartyDisplayName,
     getEffectiveRate,
+    getRecipeCost,
     addParty,
     createOrder,
     showToast,
@@ -135,18 +136,32 @@ export function NewOrderPage() {
       .filter((x): x is NonNullable<typeof x> => x !== null);
   }, [products, quantities, partyId, getEffectiveRate]);
 
-  // Auto-compute default packaging & transport charges from rate card unless manually edited
+  // Auto-compute default packaging & transport charges from rate card or city/qty defaults unless manually edited
   useEffect(() => {
     if (chargesEdited || !partyId) return;
     let pkg = 0;
     let trn = 0;
+    let totalQty = 0;
     for (const line of activeLines) {
+      totalQty += line.qty;
       pkg += line.pkgPerUnit * line.qty;
       if (line.transportDefault > trn) trn = line.transportDefault;
     }
+    if (pkg === 0 && totalQty > 0) {
+      pkg = totalQty * 5; // Default ₹5/unit cold-box packaging estimate
+    }
+    if (trn === 0 && activeLines.length > 0) {
+      const pref = (selectedParty?.dispatchPreference ?? '').toLowerCase();
+      trn = pref.includes('bus') || pref.includes('train') ? 450 : 150;
+    }
     setPackagingCharge(pkg);
     setTransportCharge(trn);
-  }, [activeLines, partyId, chargesEdited]);
+  }, [activeLines, partyId, chargesEdited, selectedParty]);
+
+  const estimatedCogs = useMemo(
+    () => activeLines.reduce((acc, l) => acc + getRecipeCost(l.product.id).totalCost * l.qty, 0),
+    [activeLines, getRecipeCost],
+  );
 
   const anyBelowMoq = activeLines.some((l) => l.belowMoq);
 
@@ -533,13 +548,26 @@ export function NewOrderPage() {
       {/* Step 3: Charges & Needed By */}
       {step === 3 && (
         <div className="space-y-5 rounded-2xl border border-[var(--line)] bg-[var(--card)] p-5">
-          <div>
-            <h2 className="font-display text-base font-bold text-[var(--ink)]">
-              Segregated Charges &amp; Delivery Date
-            </h2>
-            <p className="text-xs text-[var(--mut)]">
-              Packaging, transport, and custom charges stay separated from item subtotals.
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-base font-bold text-[var(--ink)]">
+                Segregated Charges &amp; Delivery Date
+              </h2>
+              <p className="text-xs text-[var(--mut)]">
+                Packaging (₹5/unit default or party rate) &amp; transport (₹150 local / ₹450
+                outstation) stay separated from item subtotals.
+              </p>
+            </div>
+            {showPricing && (
+              <button
+                type="button"
+                onClick={() => setChargesEdited(false)}
+                className="inline-flex items-center gap-1 rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-1.5 text-xs font-semibold text-[var(--pri)] hover:border-[var(--pri)]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Auto-Calculate
+              </button>
+            )}
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -599,6 +627,18 @@ export function NewOrderPage() {
                     }}
                     className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 font-mono text-sm text-[var(--ink)] focus:border-[var(--pri)] focus:outline-none"
                   />
+                </div>
+                <div className="sm:col-span-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-[var(--ink2)]">
+                      Items Subtotal: <strong className="font-mono text-[var(--ink)]">{formatINR(summary.itemsSubtotal)}</strong>
+                      {' · '}Est. BOM COGS: <strong className="font-mono text-[var(--ink)]">{formatINR(estimatedCogs)}</strong>
+                      {' · '}Pkg + Transport: <strong className="font-mono text-[var(--ink)]">{formatINR(packagingCharge + transportCharge + otherCharges)}</strong>
+                    </span>
+                    <span className="font-bold text-[var(--pis)]">
+                      Est. Gross Profit: {formatINR(summary.itemsSubtotal - estimatedCogs)}
+                    </span>
+                  </div>
                 </div>
               </>
             )}

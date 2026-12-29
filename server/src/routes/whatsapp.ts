@@ -12,7 +12,16 @@ export function classifyWhatsappText(body: string): {
     lower.includes('thaw') ||
     lower.includes('damage') ||
     lower.includes('kharab') ||
-    lower.includes('short');
+    lower.includes('short') ||
+    lower.includes('missing') ||
+    lower.includes('less') ||
+    lower.includes('kam') ||
+    lower.includes('broken') ||
+    lower.includes('leak') ||
+    lower.includes('wrong') ||
+    lower.includes('complaint') ||
+    lower.includes('issue') ||
+    lower.includes('spoiled');
 
   const isStatus =
     lower.includes('status') || lower.includes('track') || lower.includes('kahan');
@@ -56,9 +65,67 @@ export async function handleWhatsappVerify(
   res: ServerResponse,
 ): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://localhost');
+  const mode = url.searchParams.get('hub.mode');
+  const token = url.searchParams.get('hub.verify_token');
   const challenge = url.searchParams.get('hub.challenge') ?? 'ok';
+  const expectedToken = process.env.WHATSAPP_VERIFY_TOKEN;
+
+  if (expectedToken && mode === 'subscribe' && token !== expectedToken) {
+    res.writeHead(403, { 'Content-Type': 'text/plain' });
+    res.end('Forbidden');
+    return;
+  }
+
   res.writeHead(200, { 'Content-Type': 'text/plain' });
   res.end(challenge);
+}
+
+export async function handleWhatsappSend(
+  body: Record<string, unknown>,
+  res: ServerResponse,
+): Promise<void> {
+  const to = typeof body.to === 'string' ? body.to.trim() : '';
+  const text = typeof body.text === 'string' ? body.text.trim() : '';
+  if (!to || !text) {
+    res.writeHead(400, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'Both "to" and "text" are required' }));
+    return;
+  }
+
+  const token = process.env.WHATSAPP_TOKEN;
+  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  if (!token || !phoneNumberId) {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, mode: 'simulated' }));
+    return;
+  }
+
+  const response = await fetch(
+    `https://graph.facebook.com/v20.0/${phoneNumberId}/messages`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        to: to.replace(/[^\d]/g, ''),
+        type: 'text',
+        text: { body: text },
+      }),
+    },
+  );
+
+  const payload = await response.json();
+  if (!response.ok) {
+    res.writeHead(response.status, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: payload }));
+    return;
+  }
+
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ ok: true, mode: 'meta-cloud-api', data: payload }));
 }
 
 export async function handleWhatsappWebhook(
@@ -106,7 +173,18 @@ export async function handleWhatsappWebhook(
     .select()
     .single();
 
-  if (intent === 'order' && parsedItems.length > 0) {
+  if (intent === 'complaint') {
+    await supabase.from('complaints').insert({
+      complaint_no: `CMP-${Date.now().toString().slice(-4)}`,
+      party_id: priv.party_id,
+      complaint_type: 'WhatsApp AI Extracted Issue',
+      category: 'Customer Quality / Transit Issue',
+      description: text,
+      severity: 'high',
+      status: 'open',
+      assigned_to: 'Order Desk',
+    });
+  } else if (intent === 'order' && parsedItems.length > 0) {
     await supabase.from('ai_order_drafts').insert({
       message_id: msg?.id ?? null,
       party_id: priv.party_id,

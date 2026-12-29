@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   Bot,
@@ -175,11 +175,21 @@ export function WhatsappDeskPage() {
                   >
                     <p>{msg.body}</p>
                     <p
-                      className={`mt-1 text-[10px] ${
+                      className={`mt-1 flex items-center justify-between gap-2 text-[10px] ${
                         msg.direction === 'out' ? 'text-white/75' : 'text-[var(--mut)]'
                       }`}
                     >
-                      {msg.createdAt} · {msg.intent}
+                      <span>
+                        {msg.createdAt} · {msg.intent}
+                      </span>
+                      {msg.intent === 'complaint' && (
+                        <Link
+                          to="/complaints"
+                          className="font-bold text-[var(--rose)] hover:underline"
+                        >
+                          Logged in Complaints &rarr;
+                        </Link>
+                      )}
                     </p>
                   </div>
                 ))

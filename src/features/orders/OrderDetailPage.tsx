@@ -25,6 +25,7 @@ export function OrderDetailPage() {
     getParty,
     getPartyDisplayName,
     getProduct,
+    getRecipeCost,
     getOrderInvoice,
     advanceOrderStage,
     dispatchOrder,
@@ -54,6 +55,14 @@ export function OrderDetailPage() {
 
   const party = getParty(order.partyId);
   const orderInvoice = getOrderInvoice(order.id);
+  const itemsSubtotal = Math.max(
+    0,
+    order.taxableAmount - order.packagingCharge - order.transportCharge - order.otherCharges,
+  );
+  const estimatedCogs = order.items.reduce(
+    (sum, item) => sum + getRecipeCost(item.productId).totalCost * item.qty,
+    0,
+  );
   const showPricing = can('pricing') !== 'none';
   const canAdvance =
     order.stage < 4 &&
@@ -361,6 +370,12 @@ export function OrderDetailPage() {
               <div className="flex justify-between border-t border-[var(--line)] pt-2 text-base font-bold text-[var(--ink)]">
                 <span>Total Invoice Value</span>
                 <span className="font-mono">{formatINR(order.totalAmount)}</span>
+              </div>
+              <div className="mt-2 flex justify-between border-t border-dashed border-[var(--line)] pt-2 text-xs text-[var(--mut)]">
+                <span>Est. BOM Cost ({formatINR(estimatedCogs)})</span>
+                <span className="font-mono font-semibold text-[var(--pis)]">
+                  Gross Profit: {formatINR(itemsSubtotal - estimatedCogs)}
+                </span>
               </div>
             </div>
           </div>
