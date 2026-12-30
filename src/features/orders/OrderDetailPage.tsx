@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { QRCodeSVG } from 'qrcode.react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -8,7 +9,9 @@ import {
   Copy,
   ExternalLink,
   PackageOpen,
+  QrCode,
   Truck,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../../app/AuthContext';
 import { STAGE_LABELS, useErp } from '../../lib/erpStore';
@@ -33,6 +36,7 @@ export function OrderDetailPage() {
   } = useErp();
 
   const [advancing, setAdvancing] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
   const order = visibleOrders.find((o) => o.id === id);
 
   if (!order) {
@@ -120,6 +124,14 @@ export function OrderDetailPage() {
             <ExternalLink className="h-3.5 w-3.5" />
             Open Tracker
           </Link>
+          <button
+            type="button"
+            onClick={() => setQrOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--card)] px-3 py-2 text-xs font-semibold text-[var(--pri)] hover:border-[var(--pri)]"
+          >
+            <QrCode className="h-3.5 w-3.5" />
+            Box QR Label
+          </button>
           {order.stage >= 3 && !orderInvoice && can('invoices_payments') !== 'none' && (
             <button
               type="button"
@@ -381,6 +393,60 @@ export function OrderDetailPage() {
           </div>
         )}
       </div>
+
+      {qrOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-[var(--line)] bg-[var(--card)] p-5 text-center shadow-xl">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="font-display text-base font-bold text-[var(--ink)]">
+                Driver Box QR Label
+              </h3>
+              <button
+                type="button"
+                onClick={() => setQrOpen(false)}
+                className="rounded-lg p-1 text-[var(--mut)] hover:text-[var(--ink)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="mx-auto inline-block rounded-2xl border border-[var(--line)] bg-white p-4">
+              <QRCodeSVG
+                value={`${window.location.origin}/d/${order.trackingToken}`}
+                size={180}
+              />
+            </div>
+            <p className="mt-3 font-mono text-sm font-bold text-[var(--ink)]">{order.orderNo}</p>
+            <p className="text-xs text-[var(--mut)]">
+              {getPartyDisplayName(party)} · {party?.city ?? '—'}
+            </p>
+            <p className="mt-2 text-[11px] text-[var(--ink2)]">
+              Driver scans this QR on <strong>/d</strong> to auto-dispatch &amp; start Live GPS.
+            </p>
+            <div className="mt-4 flex justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard.writeText(
+                    `${window.location.origin}/d/${order.trackingToken}`,
+                  );
+                  showToast('Driver GPS link copied');
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] px-3.5 py-2 text-xs font-semibold"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Copy Driver Link
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="rounded-xl bg-[var(--pri)] px-4 py-2 text-xs font-bold text-white"
+              >
+                Print Label
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

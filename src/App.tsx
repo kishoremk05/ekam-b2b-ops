@@ -105,6 +105,11 @@ const CustomerTrackerPage = lazy(() =>
     default: m.CustomerTrackerPage,
   })),
 );
+const DriverTripPage = lazy(() =>
+  import('./features/floor/DriverTripPage').then((m) => ({
+    default: m.DriverTripPage,
+  })),
+);
 
 const queryClient = new QueryClient();
 
@@ -180,6 +185,9 @@ export function App() {
               <Routes>
                 {/* Public login-free customer order tracker */}
                 <Route path="/t/:token" element={<CustomerTrackerPage />} />
+                {/* Driver QR Scan + Live GPS Tracking */}
+                <Route path="/d" element={<DriverTripPage />} />
+                <Route path="/d/:token" element={<DriverTripPage />} />
                 {/* Bilingual mobile-first Floor App */}
                 <Route path="/m" element={<FloorAppPage />} />
 

@@ -4,13 +4,17 @@ import {
   AlertCircle,
   Check,
   CheckCircle2,
+  MessageCircle,
   Package,
+  Phone,
   RefreshCw,
   Snowflake,
   Truck,
   X,
 } from 'lucide-react';
+import { LiveTrackingMap } from '../../components/LiveTrackingMap';
 import { STAGE_LABELS, useErp } from '../../lib/erpStore';
+import { getCityCoords, KITCHEN_ORIGIN, type GeoPoint } from '../../lib/gisUtils';
 import { supabase } from '../../lib/supabase';
 import type { Order, OrderStage } from '../../types/erp';
 
@@ -25,11 +29,19 @@ export function CustomerTrackerPage() {
   const [remoteOrder, setRemoteOrder] = useState<Order | undefined>(undefined);
   const [remotePartyName, setRemotePartyName] = useState<string | undefined>(undefined);
   const [remoteCity, setRemoteCity] = useState<string | undefined>(undefined);
+  const [partyCoords, setPartyCoords] = useState<GeoPoint | null>(null);
+  const [liveLocation, setLiveLocation] = useState<
+    (GeoPoint & { isActive?: boolean; recordedAt?: string }) | null
+  >(null);
+  const [ackStatus, setAckStatus] = useState<'pending' | 'received' | 'disputed'>('pending');
+  const [ackNote, setAckNote] = useState('');
+  const [ackShowIssueForm, setAckShowIssueForm] = useState(false);
+  const [ackSubmitting, setAckSubmitting] = useState(false);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!token || localOrder || !supabase) return;
-    setLoading(true);
+    if (!token || !supabase) return;
+    if (!localOrder) setLoading(true);
     supabase
       .rpc('get_order_by_tracking_token', { p_token: token })
       .then(({ data }) => {
@@ -37,37 +49,116 @@ export function CustomerTrackerPage() {
           const d = data as Record<string, unknown>;
           setRemotePartyName(String(d.party_name ?? 'Valued Partner'));
           setRemoteCity(String(d.party_city ?? '—'));
-          setRemoteOrder({
-            id: String(d.id ?? ''),
-            orderNo: String(d.order_no),
-            partyId: '',
-            stage: Number(d.stage ?? 0) as OrderStage,
-            via: 'WhatsApp',
-            trackingToken: token,
-            moqFlag: false,
-            neededBy: String(d.needed_by ?? '—'),
-            items: Array.isArray(d.items)
-              ? d.items.map((it: Record<string, unknown>) => ({
-                  productId: String(it.product_name ?? it.product_id ?? ''),
-                  qty: Number(it.qty ?? 0),
-                  unitRate: 0,
-                  belowMoq: false,
-                  isCustomRate: false,
-                }))
-              : [],
-            packagingCharge: 0,
-            transportCharge: 0,
-            otherCharges: 0,
-            taxableAmount: 0,
-            gstAmount: 0,
-            totalAmount: 0,
-            createdAt: '',
-            events: [],
-          });
+          if (typeof d.party_lat === 'number' && typeof d.party_lng === 'number') {
+            setPartyCoords({ lat: d.party_lat, lng: d.party_lng });
+          }
+          if (d.latest_location && typeof d.latest_location === 'object') {
+            const loc = d.latest_location as Record<string, unknown>;
+            if (typeof loc.lat === 'number' && typeof loc.lng === 'number') {
+              setLiveLocation({
+                lat: loc.lat,
+                lng: loc.lng,
+                isActive: Boolean(loc.is_active),
+                recordedAt: loc.recorded_at ? String(loc.recorded_at) : undefined,
+              });
+            }
+          }
+          if (
+            d.delivery_ack_status === 'received' ||
+            d.delivery_ack_status === 'disputed' ||
+            d.delivery_ack_status === 'pending'
+          ) {
+            setAckStatus(d.delivery_ack_status);
+          }
+          if (!localOrder) {
+            setRemoteOrder({
+              id: String(d.id ?? ''),
+              orderNo: String(d.order_no),
+              partyId: '',
+              stage: Number(d.stage ?? 0) as OrderStage,
+              via: 'WhatsApp',
+              trackingToken: token,
+              moqFlag: false,
+              neededBy: String(d.needed_by ?? '—'),
+              items: Array.isArray(d.items)
+                ? d.items.map((it: Record<string, unknown>) => ({
+                    productId: String(it.product_name ?? it.product_id ?? ''),
+                    qty: Number(it.qty ?? 0),
+                    unitRate: 0,
+                    belowMoq: false,
+                    isCustomRate: false,
+                  }))
+                : [],
+              packagingCharge: 0,
+              transportCharge: 0,
+              otherCharges: 0,
+              taxableAmount: 0,
+              gstAmount: 0,
+              totalAmount: 0,
+              createdAt: '',
+              events: [],
+            });
+          }
         }
         setLoading(false);
       });
   }, [token, localOrder]);
+
+  useEffect(() => {
+    if (!token || !supabase) return;
+    const channel = supabase
+      .channel(`track-loc-${token}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'dispatch_locations',
+          filter: `tracking_token=eq.${token}`,
+        },
+        (payload) => {
+          const row = payload.new as Record<string, unknown>;
+          if (typeof row.lat === 'number' && typeof row.lng === 'number') {
+            setLiveLocation({
+              lat: row.lat,
+              lng: row.lng,
+              isActive: Boolean(row.is_active),
+              recordedAt: row.recorded_at ? String(row.recorded_at) : undefined,
+            });
+          }
+        },
+      )
+      .subscribe();
+
+    return () => {
+      void supabase?.removeChannel(channel);
+    };
+  }, [token]);
+
+  async function handleAcknowledge(received: boolean) {
+    if (!token || !supabase) return;
+    setAckSubmitting(true);
+    try {
+      const { error } = await supabase.rpc('acknowledge_order_delivery', {
+        p_token: token,
+        p_received: received,
+        p_note: received ? null : ackNote.trim() || 'Not received / delivery issue',
+      });
+      if (error) {
+        showToast(`Could not submit confirmation: ${error.message}`);
+        return;
+      }
+      setAckStatus(received ? 'received' : 'disputed');
+      setAckShowIssueForm(false);
+      showToast(
+        received
+          ? 'Thank you! Delivery confirmed.'
+          : 'Issue flagged! Our support team has been alerted.',
+      );
+    } finally {
+      setAckSubmitting(false);
+    }
+  }
 
   const order = localOrder ?? remoteOrder;
   const party = order?.partyId ? getParty(order.partyId) : undefined;
@@ -218,6 +309,131 @@ export function CustomerTrackerPage() {
                 </div>
               )}
             </div>
+          </section>
+        )}
+
+        {/* Live GIS Map (Zomato-style) */}
+        {order.stage >= 2 && (
+          <LiveTrackingMap
+            origin={KITCHEN_ORIGIN}
+            destination={{
+              ...(partyCoords ?? getCityCoords(party?.city ?? remoteCity)),
+              label: party?.name ?? remotePartyName ?? 'Customer',
+            }}
+            livePoint={liveLocation}
+            isDelivered={order.stage >= 4}
+          />
+        )}
+
+        {/* Delivery Acknowledgment Prompt when Delivered */}
+        {order.stage >= 4 && (
+          <section className="rounded-2xl border border-[var(--line)] bg-[var(--card)] p-5 shadow-sm">
+            {ackStatus === 'received' ? (
+              <div className="flex items-center gap-3 text-xs">
+                <CheckCircle2 className="h-6 w-6 shrink-0 text-[var(--pis)]" />
+                <div>
+                  <p className="font-display text-sm font-bold text-[var(--pis)]">
+                    Delivery Confirmed by Customer
+                  </p>
+                  <p className="text-[var(--mut)]">
+                    Thank you! We have recorded your confirmation for {order.orderNo}.
+                  </p>
+                </div>
+              </div>
+            ) : ackStatus === 'disputed' ? (
+              <div className="space-y-3">
+                <div className="flex items-start gap-3 text-xs">
+                  <AlertCircle className="h-6 w-6 shrink-0 text-[var(--rose)]" />
+                  <div>
+                    <p className="font-display text-sm font-bold text-[var(--rose)]">
+                      Delivery Issue Reported — Please Contact Us
+                    </p>
+                    <p className="mt-0.5 text-[var(--ink2)]">
+                      We have logged an urgent alert for {order.orderNo}. Reach our dispatch desk
+                      immediately:
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <a
+                    href="https://wa.me/919839041127"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--pis)] px-4 py-2 text-xs font-bold text-white"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    WhatsApp Support
+                  </a>
+                  <a
+                    href="tel:+919839041127"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] px-4 py-2 text-xs font-bold text-[var(--ink)]"
+                  >
+                    <Phone className="h-3.5 w-3.5" />
+                    Call Dispatch Desk
+                  </a>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div>
+                  <h2 className="font-display text-sm font-bold text-[var(--ink)]">
+                    Order Delivered — Did you receive your product?
+                  </h2>
+                  <p className="text-xs text-[var(--mut)]">
+                    Please confirm delivery, or let us know right away if not received.
+                  </p>
+                </div>
+                {!ackShowIssueForm ? (
+                  <div className="flex flex-wrap gap-2.5">
+                    <button
+                      type="button"
+                      disabled={ackSubmitting}
+                      onClick={() => handleAcknowledge(true)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--pis)] px-4 py-2.5 text-xs font-bold text-white disabled:opacity-60"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      Yes, Received in Good Condition
+                    </button>
+                    <button
+                      type="button"
+                      disabled={ackSubmitting}
+                      onClick={() => setAckShowIssueForm(true)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--rose)]/40 bg-[var(--rose-50)] px-4 py-2.5 text-xs font-bold text-[var(--rose)]"
+                    >
+                      <AlertCircle className="h-4 w-4" />
+                      Not Received / Issue — Contact Us
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    <textarea
+                      rows={2}
+                      value={ackNote}
+                      onChange={(e) => setAckNote(e.target.value)}
+                      placeholder="Describe what is missing or damaged..."
+                      className="w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs"
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={ackSubmitting}
+                        onClick={() => handleAcknowledge(false)}
+                        className="rounded-xl bg-[var(--rose)] px-4 py-2 text-xs font-bold text-white disabled:opacity-60"
+                      >
+                        {ackSubmitting ? 'Sending...' : 'Submit Alert & Get Contact'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAckShowIssueForm(false)}
+                        className="rounded-xl border border-[var(--line)] px-4 py-2 text-xs font-semibold"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </section>
         )}
 
