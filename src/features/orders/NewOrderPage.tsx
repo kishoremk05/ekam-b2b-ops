@@ -9,15 +9,17 @@ import {
   PackageCheck,
   Plus,
   RotateCcw,
+  Search,
   ShoppingBag,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../app/AuthContext';
 import { useErp } from '../../lib/erpStore';
 import { formatINR } from '../../lib/formatters';
-import type { Order } from '../../types/erp';
+import type { Order, Product } from '../../types/erp';
 
 const CHANNELS: Order['via'][] = ['WhatsApp', 'WhatsApp (AI)', 'Call', 'Walk-in'];
+const ITEMS_PER_PAGE = 3;
 
 export function NewOrderPage() {
   const navigate = useNavigate();
@@ -32,9 +34,66 @@ export function NewOrderPage() {
     getEffectiveRate,
     getRecipeCost,
     addParty,
+    addProduct,
     createOrder,
     showToast,
   } = useErp();
+
+  const [skuSearch, setSkuSearch] = useState('');
+  const [skuPage, setSkuPage] = useState(1);
+
+  const [skuModalOpen, setSkuModalOpen] = useState(false);
+  const [skuCode, setSkuCode] = useState('');
+  const [skuName, setSkuName] = useState('');
+  const [skuUnit, setSkuUnit] = useState<Product['unit']>('pc');
+  const [skuPackSize, setSkuPackSize] = useState('1 pc');
+  const [skuPrice, setSkuPrice] = useState('120');
+  const [skuMoq, setSkuMoq] = useState('10');
+  const [skuMinStock, setSkuMinStock] = useState('30');
+  const [skuReadyStock, setSkuReadyStock] = useState('50');
+  const [savingSku, setSavingSku] = useState(false);
+
+  async function handleQuickAddSku(e: React.FormEvent) {
+    e.preventDefault();
+    if (!skuCode.trim() || !skuName.trim()) return;
+    setSavingSku(true);
+    try {
+      const created = await addProduct({
+        code: skuCode,
+        name: skuName,
+        unit: skuUnit,
+        packSize: skuPackSize,
+        basePrice: Number(skuPrice) || 0,
+        moq: Math.max(1, Number(skuMoq) || 1),
+        minReadyStock: Math.max(0, Number(skuMinStock) || 0),
+        readyStock: Math.max(0, Number(skuReadyStock) || 0),
+        gstRate: 5,
+      });
+      if (!created) return;
+      setSkuModalOpen(false);
+      setSkuCode('');
+      setSkuName('');
+      setSkuSearch(created.code);
+      setSkuPage(1);
+    } finally {
+      setSavingSku(false);
+    }
+  }
+
+  const filteredProducts = useMemo(() => {
+    const q = skuSearch.trim().toLowerCase();
+    if (!q) return products;
+    return products.filter(
+      (p) => p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q),
+    );
+  }, [products, skuSearch]);
+
+  const totalSkuPages = Math.max(1, Math.ceil(filteredProducts.length / ITEMS_PER_PAGE));
+  const safeSkuPage = Math.min(skuPage, totalSkuPages);
+  const pagedProducts = useMemo(() => {
+    const start = (safeSkuPage - 1) * ITEMS_PER_PAGE;
+    return filteredProducts.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredProducts, safeSkuPage]);
 
   const [partyModalOpen, setPartyModalOpen] = useState(false);
   const [newPartyName, setNewPartyName] = useState('');
@@ -404,16 +463,41 @@ export function NewOrderPage() {
                 Enter quantities in each SKU&apos;s billing unit. MOQ warnings trigger live.
               </p>
             </div>
-            {lastPartyOrder && (
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={handleRepeatLastOrder}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:border-[var(--pri)]"
+                onClick={() => setSkuModalOpen(true)}
+                className="inline-flex items-center gap-1 rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-1.5 text-xs font-bold text-[var(--pri)] transition hover:border-[var(--pri)] hover:bg-[var(--pri-50)]/40"
               >
-                <RotateCcw className="h-3.5 w-3.5 text-[var(--pri)]" />
-                Repeat last order ({lastPartyOrder.orderNo})
+                <Plus className="h-3.5 w-3.5" />
+                Add Product
               </button>
-            )}
+              {lastPartyOrder && (
+                <button
+                  type="button"
+                  onClick={handleRepeatLastOrder}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:border-[var(--pri)]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5 text-[var(--pri)]" />
+                  Repeat last order ({lastPartyOrder.orderNo})
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Search SKU */}
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--mut)]" />
+            <input
+              type="text"
+              value={skuSearch}
+              onChange={(e) => {
+                setSkuSearch(e.target.value);
+                setSkuPage(1);
+              }}
+              placeholder="Search product by name or SKU code..."
+              className="w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] py-2 pl-9 pr-3 text-sm text-[var(--ink)] focus:border-[var(--pri)] focus:outline-none"
+            />
           </div>
 
           {anyBelowMoq && (
@@ -442,18 +526,27 @@ export function NewOrderPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--line)] bg-[var(--card)]">
-                {products.length === 0 && (
+                {filteredProducts.length === 0 && (
                   <tr>
                     <td colSpan={6} className="px-4 py-6 text-center text-xs text-[var(--mut)]">
-                      No SKUs found.{' '}
-                      <Link to="/stock" className="font-semibold text-[var(--pri)] hover:underline">
-                        Add Products / SKUs in Ready Stock
-                      </Link>{' '}
-                      first.
+                      {products.length === 0 ? (
+                        <>
+                          No SKUs found.{' '}
+                          <button
+                            type="button"
+                            onClick={() => setSkuModalOpen(true)}
+                            className="font-semibold text-[var(--pri)] hover:underline"
+                          >
+                            + Add Product / SKU
+                          </button>
+                        </>
+                      ) : (
+                        'No products match your search.'
+                      )}
                     </td>
                   </tr>
                 )}
-                {products.map((product) => {
+                {pagedProducts.map((product) => {
                   const qty = quantities[product.id] ?? 0;
                   const eff = partyId
                     ? getEffectiveRate(partyId, product.id)
@@ -522,6 +615,33 @@ export function NewOrderPage() {
               </tbody>
             </table>
           </div>
+
+          {/* Pagination (3 products per page) */}
+          {filteredProducts.length > ITEMS_PER_PAGE && (
+            <div className="flex items-center justify-between text-xs text-[var(--mut)]">
+              <span>
+                Page {safeSkuPage} of {totalSkuPages} ({filteredProducts.length} products)
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={safeSkuPage <= 1}
+                  onClick={() => setSkuPage((p) => Math.max(1, p - 1))}
+                  className="rounded-lg border border-[var(--line)] px-3 py-1 font-semibold text-[var(--ink)] disabled:opacity-40"
+                >
+                  Prev
+                </button>
+                <button
+                  type="button"
+                  disabled={safeSkuPage >= totalSkuPages}
+                  onClick={() => setSkuPage((p) => Math.min(totalSkuPages, p + 1))}
+                  className="rounded-lg border border-[var(--line)] px-3 py-1 font-semibold text-[var(--ink)] disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="flex items-center justify-between pt-2">
             <button
@@ -898,6 +1018,141 @@ export function NewOrderPage() {
                   className="rounded-xl bg-[var(--pri)] px-4 py-2 text-xs font-bold text-white disabled:opacity-60"
                 >
                   {savingParty ? 'Saving...' : 'Save & Select Party'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {skuModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-[var(--line)] bg-[var(--card)] p-5 shadow-xl">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="font-display text-base font-bold text-[var(--ink)]">
+                Quick Add Product / SKU
+              </h3>
+              <button
+                type="button"
+                onClick={() => setSkuModalOpen(false)}
+                className="rounded-lg p-1 text-[var(--mut)] hover:text-[var(--ink)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleQuickAddSku} className="space-y-3">
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--ink2)]">SKU Code</label>
+                  <input
+                    type="text"
+                    required
+                    value={skuCode}
+                    onChange={(e) => setSkuCode(e.target.value)}
+                    placeholder="e.g. PST"
+                    className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 font-mono text-sm uppercase"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-xs font-semibold text-[var(--ink2)]">
+                    Product Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={skuName}
+                    onChange={(e) => setSkuName(e.target.value)}
+                    placeholder="e.g. Pistachio Kunafa"
+                    className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--ink2)]">Unit</label>
+                  <select
+                    value={skuUnit}
+                    onChange={(e) => setSkuUnit(e.target.value as Product['unit'])}
+                    className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm"
+                  >
+                    <option value="pc">pc</option>
+                    <option value="tray">tray</option>
+                    <option value="kg">kg</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--ink2)]">Pack Size</label>
+                  <input
+                    type="text"
+                    value={skuPackSize}
+                    onChange={(e) => setSkuPackSize(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--ink2)]">
+                    Base Price (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    required
+                    value={skuPrice}
+                    onChange={(e) => setSkuPrice(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 font-mono text-sm"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--ink2)]">MOQ</label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={skuMoq}
+                    onChange={(e) => setSkuMoq(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 font-mono text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--ink2)]">Min Stock</label>
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    value={skuMinStock}
+                    onChange={(e) => setSkuMinStock(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 font-mono text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--ink2)]">Ready Qty</label>
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    value={skuReadyStock}
+                    onChange={(e) => setSkuReadyStock(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 font-mono text-sm"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setSkuModalOpen(false)}
+                  className="rounded-xl border border-[var(--line)] px-4 py-2 text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingSku}
+                  className="rounded-xl bg-[var(--pri)] px-4 py-2 text-xs font-bold text-white disabled:opacity-60"
+                >
+                  {savingSku ? 'Saving...' : 'Save SKU'}
                 </button>
               </div>
             </form>
